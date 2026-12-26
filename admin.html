@@ -7,7 +7,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
-<title>셀프마켓 관리자</title>
+<title>앙스마켓 관리자</title>
 <link rel="stylesheet" href="admin.css?v=2">
 </head>
 <body>
@@ -24,7 +24,7 @@
 <main id="login" class="login" hidden>
   <svg class="logo" aria-hidden="true"><use href="#i-bag"/></svg>
   <h1>로그인</h1>
-  <p class="sub">GitHub 액세스 키로 셀프마켓 관리자에 들어가요. 키는 이 브라우저에만 저장되고 GitHub로만 전송돼요.</p>
+  <p class="sub">GitHub 액세스 키로 앙스마켓 관리자에 들어가요. 키는 이 브라우저에만 저장되고 GitHub로만 전송돼요.</p>
   <form id="loginForm">
     <label>액세스 키<input id="token" type="password" autocomplete="current-password" placeholder="github_pat_…" required></label>
     <label class="check"><input id="keep" type="checkbox" checked> 이 기기에서 로그인 유지</label>
@@ -44,7 +44,7 @@
 
 <div id="app" class="shell" hidden>
   <header class="top">
-    <button class="brand" type="button" data-go="list"><svg aria-hidden="true"><use href="#i-bag"/></svg><span>셀프마켓</span></button>
+    <button class="brand" type="button" data-go="list"><svg aria-hidden="true"><use href="#i-bag"/></svg><span>앙스마켓</span></button>
     <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="앱 검색" aria-label="앱 검색" autocomplete="off"></label>
     <a class="round" href="./" title="다운로드 화면" aria-label="다운로드 화면"><svg aria-hidden="true"><use href="#i-store"/></svg></a>
     <button class="round" id="logout" type="button" title="로그아웃" aria-label="로그아웃"><svg aria-hidden="true"><use href="#i-out"/></svg></button>
@@ -55,7 +55,7 @@
   </nav>
   <main>
     <section id="v-list">
-      <h1>내 앱</h1>
+      <h1>앙스마켓 관리자</h1>
       <p class="sub" id="summary"></p>
       <div id="list"></div>
       <p id="listMsg" class="empty" role="status"></p>
@@ -100,6 +100,6 @@
   </form>
 </dialog>
 <div id="snack" role="status" hidden></div>
-<script src="admin.js?v=2"></script>
+<script src="admin.js?v=3"></script>
 </body>
 </html>

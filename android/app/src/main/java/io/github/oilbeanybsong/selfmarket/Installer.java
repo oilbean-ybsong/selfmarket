@@ -34,7 +34,7 @@ final class Installer {
         void onInfo(String url, JSONObject info);
         /** 설치 확인 창을 띄웁니다. */
         void onConfirm(Intent intent);
-        /** 셀프마켓 자신의 새 버전(ApkProvider.file)을 안드로이드 설치 화면으로 엽니다. */
+        /** 앙스마켓 자신의 새 버전(ApkProvider.file)을 안드로이드 설치 화면으로 엽니다. */
         void onSelfUpdate(String url);
     }
 
@@ -120,7 +120,7 @@ final class Installer {
                 PackageInfo info = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
                 if (info == null) throw new UserError("설치할 수 없는 apk 파일이에요.");
                 if (info.packageName.equals(c.getPackageName())) {
-                    // 자신을 직접 바꾸면 안드로이드가 셀프마켓을 말없이 끕니다.
+                    // 자신을 직접 바꾸면 안드로이드가 앙스마켓을 말없이 끕니다.
                     // 안드로이드 설치 화면에 맡기면 진행 상황과 '열기' 버튼이 나옵니다.
                     File self = ApkProvider.file(c);
                     if (!apk.renameTo(self)) throw new UserError("저장 공간이 부족해요.");

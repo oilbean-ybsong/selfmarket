@@ -31,7 +31,7 @@ import org.json.JSONObject;
 
 import java.util.Set;
 
-/** 셀프마켓 웹 화면을 보여주고, 웹 화면의 설치 버튼을 안드로이드 설치 기능과 이어 줍니다. */
+/** 앙스마켓 웹 화면을 보여주고, 웹 화면의 설치 버튼을 안드로이드 설치 기능과 이어 줍니다. */
 public class MainActivity extends Activity implements Installer.Listener {
     static final String HOME = BuildConfig.HOME;
     private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3, SELF_UPDATE = 4;
@@ -67,7 +67,7 @@ public class MainActivity extends Activity implements Installer.Listener {
         web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
-        // 아래 shouldOverrideUrlLoading이 셀프마켓 밖의 페이지를 막으므로, 이 기능은 우리 화면만 쓸 수 있습니다.
+        // 아래 shouldOverrideUrlLoading이 앙스마켓 밖의 페이지를 막으므로, 이 기능은 우리 화면만 쓸 수 있습니다.
         web.addJavascriptInterface(new Bridge(), "SelfMarketApp");
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -280,7 +280,7 @@ public class MainActivity extends Activity implements Installer.Listener {
             String[] w = waiting;
             waiting = null;
             if (getPackageManager().canRequestPackageInstalls()) Installer.install(this, w[0], w[1], w[2], w[3]);
-            else onState(w[2], "error", -1, "셀프마켓에서 설치하려면 '이 출처의 앱 허용'을 켜 주세요.");
+            else onState(w[2], "error", -1, "앙스마켓에서 설치하려면 '이 출처의 앱 허용'을 켜 주세요.");
         }
     }
 

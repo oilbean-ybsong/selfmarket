@@ -12,7 +12,7 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** 셀프마켓의 새 버전 파일 하나만 안드로이드 설치 화면에 읽기 전용으로 건네줍니다. */
+/** 앙스마켓의 새 버전 파일 하나만 안드로이드 설치 화면에 읽기 전용으로 건네줍니다. */
 public class ApkProvider extends ContentProvider {
     static final Uri URI = Uri.parse("content://" + BuildConfig.APPLICATION_ID + ".apk/selfmarket.apk");
 

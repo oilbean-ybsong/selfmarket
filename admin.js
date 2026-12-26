@@ -14,7 +14,7 @@ let busy = false;
 
 $('repoName').textContent = repo;
 $('newToken').href = 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({
-  name: 'selfmarket-admin', description: '셀프마켓 관리자 화면 업로드용', target_name: owner, expires_in: '366', contents: 'write',
+  name: 'selfmarket-admin', description: '앙스마켓 관리자 화면 업로드용', target_name: owner, expires_in: '366', contents: 'write',
 });
 
 function el(tag, cls, text) {
