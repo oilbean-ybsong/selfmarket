@@ -188,7 +188,20 @@ window.onSelfMarketInstall = (url, state, progress, message) => {
   refreshButtons();
 };
 let loadedAt = 0;
+// 삼성 '보안 위험 자동 차단'처럼 설치 확인 창이 막히면 안드로이드가 결과를 알려주지 않습니다.
+// 앱으로 돌아온 뒤에도 소식이 없으면 버튼을 되돌립니다. 늦게라도 설치되면 '열기'로 바뀝니다.
+function releaseStuck() {
+  const stuck = [...states.values()].filter(s => s.working === '설치 중');
+  if (stuck.length) setTimeout(() => {
+    stuck.filter(s => s.working === '설치 중').forEach(s => {
+      s.working = '';
+      s.message = "아직 설치되지 않았어요. 차단 안내가 떴다면 휴대폰 설정의 '보안 위험 자동 차단'을 확인해 주세요.";
+    });
+    refreshButtons();
+  }, 8000);
+}
 window.onSelfMarketResume = () => {
+  releaseStuck();
   const away = Date.now() - loadedAt;
   if (!loadedAt || [...states.values()].some(s => s.working) || away < 60e3) return refreshButtons();
   // 오래 열어 두었다 돌아오면 새 디자인과 새 버전이 보이게 다시 받습니다.
