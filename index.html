@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="직접 만든 앱과 프로그램을 내려받는 곳">
+<title>셀프마켓</title>
+<style>
+:root{--bg:#f3f5f1;--card:#fff;--ink:#17211b;--sub:#5b685f;--line:#dde3db;--main:#176b45;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#111713;--card:#1a221d;--ink:#e9efe9;--sub:#9daba1;--line:#2c3730;--main:#7fd6a6;--on:#0d2418}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main,header,footer{max-width:760px;margin:auto;padding:0 16px}
+header{padding-top:36px;padding-bottom:20px}
+h1{margin:0;font-size:30px;letter-spacing:-.02em}
+header p{margin:4px 0 18px;color:var(--sub)}
+input{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.app{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:14px;scroll-margin-top:12px}
+h2{margin:0;font-size:20px;line-height:1.35}
+.meta{color:var(--sub);font-size:14px}
+.notes{white-space:pre-wrap;margin:10px 0 0}
+.file{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.info{flex:1 1 200px;min-width:0}
+.name{font-weight:600}
+.btns{display:flex;gap:8px}
+.b{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.b.p{background:var(--main);border-color:var(--main);color:var(--on)}
+.b:hover{filter:brightness(1.08)}
+:focus-visible{outline:3px solid var(--main);outline-offset:2px}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--sub);min-height:28px}
+.old{margin-top:12px}
+#msg{color:var(--sub);padding:32px 0;text-align:center}
+#msg .b{margin-top:12px}
+footer{padding-top:12px;padding-bottom:40px;font-size:14px;color:var(--sub)}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<header>
+  <h1>셀프마켓</h1>
+  <p>직접 만든 앱과 프로그램을 내려받는 곳</p>
+  <input id="q" type="search" placeholder="앱 이름으로 찾기" aria-label="앱 이름으로 찾기" hidden>
+</header>
+<main><div id="list"></div><div id="msg" role="status">불러오는 중…</div></main>
+<footer><a id="up" href="#">새 파일 올리기 (관리자 전용)</a></footer>
+<script>
+// 저장소 주소는 GitHub Pages 주소(사용자.github.io/저장소)에서 자동으로 알아냅니다.
+const owner = location.hostname.split('.')[0];
+const repo = location.pathname.split('/')[1] || `${owner}.github.io`;
+const API = `https://api.github.com/repos/${owner}/${repo}/releases`;
+const KEY = `releases:${owner}/${repo}`;
+const $ = id => document.getElementById(id);
+$('up').href = `https://github.com/${owner}/${repo}/releases/new`;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+const size = n => n >= 1e9 ? (n / 1e9).toFixed(2) + ' GB' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+const date = s => new Date(s).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+const kinds = { apk: 'Android', exe: 'Windows', msi: 'Windows', dmg: 'macOS', pkg: 'macOS', deb: 'Linux', appimage: 'Linux', zip: '압축 파일' };
+const kind = name => kinds[name.split('.').pop().toLowerCase()];
+
+async function copy(button, url) {
+  try {
+    await navigator.clipboard.writeText(url);
+    button.textContent = '복사됨';
+    setTimeout(() => button.textContent = '링크 복사', 1800);
+  } catch { prompt('이 링크를 복사하세요', url); }
+}
+
+function fileRow(asset) {
+  const row = el('div', 'file'), info = el('div', 'info'), btns = el('div', 'btns');
+  info.append(el('div', 'name', asset.label || asset.name),
+    el('div', 'meta', [kind(asset.name), size(asset.size)].filter(Boolean).join(' · ')));
+  const get = el('a', 'b p', '다운로드');
+  get.href = asset.browser_download_url;
+  get.setAttribute('aria-label', `${asset.label || asset.name} 다운로드`);
+  const link = el('button', 'b', '링크 복사');
+  link.type = 'button';
+  link.onclick = () => copy(link, asset.browser_download_url);
+  btns.append(get, link);
+  row.append(info, btns);
+  return row;
+}
+
+const title = r => (r.name || r.tag_name).trim();
+const when = r => r.published_at || r.created_at;
+
+function render(releases) {
+  // 제목이 같은 릴리스는 같은 앱의 여러 버전으로 묶습니다.
+  const apps = new Map();
+  releases.filter(r => !r.draft && r.assets.length)
+    .sort((a, b) => when(b).localeCompare(when(a)))
+    .forEach(r => apps.set(title(r), [...(apps.get(title(r)) || []), r]));
+  $('list').replaceChildren(...[...apps].map(([name, [latest, ...older]]) => {
+    const card = el('section', 'app');
+    card.dataset.name = name.toLowerCase();
+    card.append(el('h2', '', name), el('div', 'meta', `${latest.tag_name} · ${date(when(latest))}`));
+    if (latest.body && latest.body.trim()) card.append(el('p', 'notes', latest.body.trim()));
+    card.append(...latest.assets.map(fileRow));
+    if (older.length) {
+      const d = el('details');
+      d.append(el('summary', '', `이전 버전 ${older.length}개`));
+      older.forEach(r => {
+        const o = el('div', 'old');
+        o.append(el('div', 'meta', `${r.tag_name} · ${date(when(r))}`), ...r.assets.map(fileRow));
+        d.append(o);
+      });
+      card.append(d);
+    }
+    return card;
+  }));
+  $('q').hidden = apps.size < 2;
+  filter();
+}
+
+function filter() {
+  const q = $('q').value.trim().toLowerCase();
+  const cards = [...document.querySelectorAll('.app')];
+  cards.forEach(c => c.hidden = !c.dataset.name.includes(q));
+  $('msg').hidden = cards.some(c => !c.hidden);
+  $('msg').textContent = cards.length ? '찾는 앱이 없어요.' : '아직 올린 파일이 없어요.';
+}
+$('q').oninput = filter;
+
+async function load() {
+  $('msg').hidden = false;
+  $('msg').textContent = '불러오는 중…';
+  try {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const res = await fetch(`${API}?per_page=100&page=${page}`);
+      if (!res.ok) throw new Error(res.status);
+      const part = await res.json();
+      all.push(...part);
+      if (part.length < 100) break;
+    }
+    try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
+    render(all);
+  } catch {
+    // GitHub 조회 한도(시간당 60회)에 걸리거나 연결이 끊기면 마지막 목록을 보여줍니다.
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+    if (saved) return render(saved);
+    const again = el('button', 'b', '다시 시도');
+    again.onclick = load;
+    $('msg').replaceChildren('목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', el('br'), again);
+  }
+}
+load();
+</script>
+</body>
+</html>
