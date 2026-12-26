@@ -30,12 +30,15 @@ final class Installer {
     /** 화면에 진행 상황을 알립니다. progress는 0~100이고, 모르면 -1입니다. */
     interface Listener {
         void onState(String url, String state, int progress, String message);
+        /** apk의 패키지 이름과 버전을 알립니다. 읽지 못했으면 info는 null입니다. */
+        void onInfo(String url, JSONObject info);
         /** 설치 확인 창을 띄웁니다. */
         void onConfirm(Intent intent);
     }
 
     static final String FILES = BuildConfig.FILES;
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+    private static final ExecutorService READ = Executors.newFixedThreadPool(3);
     static volatile Listener listener;
 
     private Installer() {}
@@ -75,6 +78,34 @@ final class Installer {
         String name = c.getString(R.string.app_name);
         if (self != null) out.put(name, new JSONObject().put("pkg", self.packageName).put("tag", name + "-v" + self.versionName));
         return out;
+    }
+
+    /** 휴대폰에 설치된 버전입니다. 어디서 설치했는지는 상관없습니다. 없으면 빈 값입니다. */
+    static JSONObject version(Context c, String pkg) throws JSONException {
+        PackageInfo p = find(c, pkg);
+        JSONObject out = new JSONObject();
+        return p == null ? out : out.put("code", versionCode(p)).put("name", p.versionName == null ? "" : p.versionName);
+    }
+
+    /** 인터넷에 있는 apk의 정보를 읽습니다. 파일 내용(sha256)이 같으면 기억해 둔 값을 씁니다. */
+    static void inspect(Context context, String url, long size, String sha256) {
+        SharedPreferences cache = context.getApplicationContext().getSharedPreferences("apks", Context.MODE_PRIVATE);
+        READ.execute(() -> {
+            JSONObject info = null;
+            try {
+                String saved = sha256.isEmpty() ? null : cache.getString(sha256, null);
+                if (saved != null) {
+                    info = new JSONObject(saved);
+                } else {
+                    ApkInfo a = ApkInfo.read(url, size);
+                    info = new JSONObject().put("pkg", a.pkg).put("code", a.code).put("name", a.name);
+                    if (!sha256.isEmpty()) cache.edit().putString(sha256, info.toString()).apply();
+                }
+            } catch (IOException | JSONException ignored) {
+            }
+            Listener l = listener;
+            if (l != null) l.onInfo(url, info);
+        });
     }
 
     static void install(Context context, String title, String tag, String url, String sha256) {

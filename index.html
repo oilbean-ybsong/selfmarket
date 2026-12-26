@@ -70,29 +70,60 @@ const kind = name => kinds[name.split('.').pop().toLowerCase()];
 
 // 셀프마켓 안드로이드 앱 안에서 열렸을 때만 있는 설치 기능입니다.
 const app = window.SelfMarketApp;
-const same = (a, b) => a.replace(/-v(?=\d)/, '-') === b.replace(/-v(?=\d)/, '-');
+// 버전을 v1.0.0, 1.0.0, 1.0 중 어떻게 적었든 같은 버전으로 봅니다.
+const plain = tag => tag.replace(/-v(?=\d)/, '-').replace(/(\.0)+$/, '');
+const same = (a, b) => plain(a) === plain(b);
 const installButtons = [];
+// 버튼이 할 일을 정합니다: 미설치는 설치, 새 버전은 업데이트, 같은 버전은 열기.
+// 이미 더 새 버전이 설치되어 있으면 최신 카드는 열기, 이전 버전은 버튼을 감춥니다.
+function action(b, installed) {
+  if (b.info) {
+    const now = JSON.parse(app.version(b.info.pkg));
+    if (now.code == null) return ['설치'];
+    if (now.code < b.info.code) return ['업데이트'];
+    const sameName = !b.info.name || !now.name || now.name === b.info.name;
+    if (now.code === b.info.code && sameName) return ['열기', b.info.pkg];
+    if (!b.dataset.latest) return ['숨김'];
+    return now.code === b.info.code ? ['업데이트'] : ['열기', b.info.pkg];
+  }
+  // 파일 정보를 읽지 못하면 셀프마켓에서 설치한 기록으로 판단합니다.
+  const now = installed[b.dataset.title];
+  if (now && same(now.tag, b.dataset.tag)) return ['열기', now.pkg];
+  return [now && b.dataset.latest ? '업데이트' : '설치'];
+}
 function refreshButtons() {
   const installed = JSON.parse(app.installed());
   installButtons.forEach(b => {
-    if (b.disabled) return;
-    const now = installed[b.dataset.title];
-    b.pkg = now && same(now.tag, b.dataset.tag) ? now.pkg : '';
-    b.textContent = b.pkg ? '열기' : now && b.dataset.latest ? '업데이트' : '설치';
+    if (b.working || b.checking) return;
+    const [text, pkg] = action(b, installed);
+    b.disabled = false;
+    b.hidden = text === '숨김';
+    b.pkg = pkg || '';
+    b.textContent = text;
   });
 }
+window.onSelfMarketInfo = (url, info) => {
+  installButtons.filter(b => b.dataset.url === url).forEach(b => { b.info = info; b.checking = false; });
+  refreshButtons();
+};
 function installButton(asset, release, latest) {
+  const sha256 = (asset.digest || '').replace(/^sha256:/, '');
   const b = el('button', 'b p');
   b.type = 'button';
   Object.assign(b.dataset, { title: title(release), tag: release.tag_name, url: asset.browser_download_url });
   if (latest) b.dataset.latest = '1';
   b.onclick = () => {
     if (b.pkg) return app.open(b.pkg) || (b.closest('.file').querySelector('.state').textContent = '이 앱은 열 수 있는 화면이 없어요.');
-    b.disabled = true;
+    b.disabled = b.working = true;
     b.textContent = '준비 중';
     b.closest('.file').querySelector('.state').textContent = '';
-    app.install(b.dataset.title, b.dataset.tag, b.dataset.url, (asset.digest || '').replace(/^sha256:/, ''));
+    app.install(b.dataset.title, b.dataset.tag, b.dataset.url, sha256);
   };
+  if (app.inspect) {
+    b.disabled = b.checking = true;
+    b.textContent = '확인 중';
+    app.inspect(b.dataset.url, asset.size, sha256);
+  }
   installButtons.push(b);
   return b;
 }
@@ -102,7 +133,7 @@ window.onSelfMarketInstall = (url, state, progress, message) => {
   if (state === 'downloading') b.textContent = progress < 0 ? '받는 중' : `${progress}%`;
   else if (state === 'installing') b.textContent = '설치 중';
   else {
-    b.disabled = false;
+    b.working = false;
     b.closest('.file').querySelector('.state').textContent = message;
     refreshButtons();
   }

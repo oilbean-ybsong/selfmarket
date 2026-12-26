@@ -2,6 +2,7 @@ package io.github.oilbeanybsong.selfmarket;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -27,10 +28,12 @@ import android.window.OnBackInvokedDispatcher;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.Set;
+
 /** 셀프마켓 웹 화면을 보여주고, 웹 화면의 설치 버튼을 안드로이드 설치 기능과 이어 줍니다. */
 public class MainActivity extends Activity implements Installer.Listener {
     static final String HOME = BuildConfig.HOME;
-    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2;
+    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3;
 
     private static long lastCrash;
 
@@ -65,7 +68,11 @@ public class MainActivity extends Activity implements Installer.Listener {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                if (r.getUrl().toString().startsWith(HOME)) return false;
+                if (r.getUrl().toString().startsWith(HOME)) {
+                    if (!isAdminPage(r.getUrl())) return false;
+                    openAdmin();
+                    return true;
+                }
                 openOutside(r.getUrl());
                 return true;
             }
@@ -156,6 +163,37 @@ public class MainActivity extends Activity implements Installer.Listener {
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
+    /* 관리자 화면: 정해진 번호의 휴대폰에서만 엽니다. */
+    private static boolean isAdminPage(Uri uri) {
+        // GitHub Pages는 .html을 뺀 주소로도 같은 화면을 엽니다.
+        String page = uri.getLastPathSegment();
+        return page != null && page.startsWith("admin");
+    }
+
+    private void openAdmin() {
+        if (!AdminGate.allowed(this)) {
+            requestPermissions(AdminGate.PERMISSIONS, PHONE_NUMBER);
+            return;
+        }
+        Set<String> numbers = AdminGate.numbers(this);
+        if (AdminGate.isAdmin(numbers)) web.loadUrl(HOME + "admin.html");
+        else tell(numbers.isEmpty() ? "이 휴대폰의 번호를 읽을 수 없어 관리자 화면을 열 수 없어요." : "관리자 휴대폰에서만 열 수 있어요.", false);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request != PHONE_NUMBER || results.length == 0) return;
+        if (AdminGate.allowed(this)) openAdmin();
+        else tell("관리자 휴대폰인지 확인하려면 전화 권한이 필요해요.", true);
+    }
+
+    private void tell(String message, boolean settings) {
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setMessage(message).setPositiveButton("확인", null);
+        if (settings) b.setNeutralButton("설정 열기", (d, w) ->
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        b.show();
+    }
+
     /* 뒤로 가기 */
     private void updateBack() {
         if (Build.VERSION.SDK_INT < 33) return;
@@ -183,6 +221,11 @@ public class MainActivity extends Activity implements Installer.Listener {
     public void onState(String url, String state, int progress, String message) {
         js("window.onSelfMarketInstall && onSelfMarketInstall(" + JSONObject.quote(url) + "," + JSONObject.quote(state)
                 + "," + progress + "," + JSONObject.quote(message) + ")");
+    }
+
+    @Override
+    public void onInfo(String url, JSONObject info) {
+        js("window.onSelfMarketInfo && onSelfMarketInfo(" + JSONObject.quote(url) + "," + info + ")");
     }
 
     @Override
@@ -221,6 +264,16 @@ public class MainActivity extends Activity implements Installer.Listener {
         @JavascriptInterface
         public String installed() throws JSONException {
             return Installer.installed(MainActivity.this).toString();
+        }
+
+        @JavascriptInterface
+        public void inspect(String url, double size, String sha256) {
+            if (url.startsWith(BuildConfig.FILES)) Installer.inspect(MainActivity.this, url, (long) size, sha256);
+        }
+
+        @JavascriptInterface
+        public String version(String pkg) throws JSONException {
+            return Installer.version(MainActivity.this, pkg).toString();
         }
 
         @JavascriptInterface
