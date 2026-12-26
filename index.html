@@ -48,7 +48,7 @@ footer a{color:inherit}
   <input id="q" type="search" placeholder="앱 이름으로 찾기" aria-label="앱 이름으로 찾기" hidden>
 </header>
 <main><div id="list"></div><div id="msg" role="status">불러오는 중…</div></main>
-<footer><a href="admin.html">관리자</a></footer>
+<footer><a href="admin.html">관리자</a><span id="appver"></span></footer>
 <script>
 // 저장소 주소는 GitHub Pages 주소(사용자.github.io/저장소)에서 자동으로 알아냅니다.
 const owner = location.hostname.split('.')[0];
@@ -138,7 +138,16 @@ window.onSelfMarketInstall = (url, state, progress, message) => {
     refreshButtons();
   }
 };
-window.onSelfMarketResume = () => refreshButtons();
+let loadedAt = 0;
+window.onSelfMarketResume = () => {
+  // 앱을 오래 열어 두었다 돌아오면 새로 올라온 버전이 보이게 목록을 다시 받습니다.
+  if (loadedAt && Date.now() - loadedAt > 60e3 && !installButtons.some(b => b.working)) load();
+  else refreshButtons();
+};
+if (app) {
+  const self = JSON.parse(app.installed())['셀프마켓'];
+  if (self) document.getElementById('appver').textContent = ` · 셀프마켓 앱 ${self.tag.replace('셀프마켓-v', '')}`;
+}
 
 async function copy(button, url) {
   try {
@@ -213,8 +222,10 @@ function filter() {
 $('q').oninput = filter;
 
 async function load() {
-  $('msg').hidden = false;
-  $('msg').textContent = '불러오는 중…';
+  if (!loadedAt) {
+    $('msg').hidden = false;
+    $('msg').textContent = '불러오는 중…';
+  }
   try {
     const all = [];
     for (let page = 1; ; page++) {
@@ -225,6 +236,7 @@ async function load() {
       if (part.length < 100) break;
     }
     try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
+    loadedAt = Date.now();
     render(all);
   } catch {
     // GitHub 조회 한도(시간당 60회)에 걸리거나 연결이 끊기면 마지막 목록을 보여줍니다.

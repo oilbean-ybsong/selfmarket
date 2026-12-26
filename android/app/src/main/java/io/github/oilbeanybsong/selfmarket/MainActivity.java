@@ -19,6 +19,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
@@ -33,7 +34,7 @@ import java.util.Set;
 /** 셀프마켓 웹 화면을 보여주고, 웹 화면의 설치 버튼을 안드로이드 설치 기능과 이어 줍니다. */
 public class MainActivity extends Activity implements Installer.Listener {
     static final String HOME = BuildConfig.HOME;
-    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3;
+    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3, SELF_UPDATE = 4;
 
     private static long lastCrash;
 
@@ -42,6 +43,7 @@ public class MainActivity extends Activity implements Installer.Listener {
     private String[] waiting; // 출처 허용을 기다리는 설치: 이름, 태그, 주소, sha256
     private Object backCallback;
     private Intent confirm; // 앱으로 돌아오면 띄울 설치 확인 창
+    private String selfUrl;
     private boolean resumed;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
@@ -61,6 +63,8 @@ public class MainActivity extends Activity implements Installer.Listener {
 
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
+        // 화면을 고쳤을 때 앱에 예전 화면이 남지 않게 늘 새로 받습니다.
+        web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         // 아래 shouldOverrideUrlLoading이 셀프마켓 밖의 페이지를 막으므로, 이 기능은 우리 화면만 쓸 수 있습니다.
@@ -130,10 +134,7 @@ public class MainActivity extends Activity implements Installer.Listener {
     protected void onResume() {
         super.onResume();
         resumed = true;
-        if (confirm != null) {
-            startActivity(confirm);
-            confirm = null;
-        }
+        showConfirm();
         // 다른 곳에서 앱을 지우거나 설치하고 돌아왔을 때 버튼을 다시 맞춥니다.
         js("window.onSelfMarketResume && onSelfMarketResume()");
     }
@@ -232,9 +233,28 @@ public class MainActivity extends Activity implements Installer.Listener {
     public void onConfirm(Intent intent) {
         runOnUiThread(() -> {
             // 다른 앱을 보는 동안에는 안드로이드가 확인 창을 막으므로, 돌아왔을 때 띄웁니다.
-            if (resumed) startActivity(intent);
-            else confirm = intent;
+            confirm = intent;
+            if (resumed) showConfirm();
         });
+    }
+
+    @Override
+    public void onSelfUpdate(String url) {
+        selfUrl = url;
+        onConfirm(selfInstall());
+    }
+
+    static Intent selfInstall() {
+        return new Intent(Intent.ACTION_VIEW).setDataAndType(ApkProvider.URI, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+    }
+
+    private void showConfirm() {
+        Intent i = confirm;
+        confirm = null;
+        if (i == null) return;
+        if (Intent.ACTION_VIEW.equals(i.getAction())) startActivityForResult(i, SELF_UPDATE);
+        else startActivity(i);
     }
 
     @Override
@@ -252,6 +272,10 @@ public class MainActivity extends Activity implements Installer.Listener {
             }
             fileCallback.onReceiveValue(picked);
             fileCallback = null;
+        } else if (request == SELF_UPDATE && selfUrl != null) {
+            // 업데이트에 성공하면 앱이 새로 시작되므로, 여기로 돌아왔다면 설치하지 않은 것입니다.
+            onState(selfUrl, "cancelled", -1, "업데이트하지 않았어요.");
+            selfUrl = null;
         } else if (request == ALLOW_SOURCE && waiting != null) {
             String[] w = waiting;
             waiting = null;

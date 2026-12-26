@@ -34,6 +34,8 @@ final class Installer {
         void onInfo(String url, JSONObject info);
         /** 설치 확인 창을 띄웁니다. */
         void onConfirm(Intent intent);
+        /** 셀프마켓 자신의 새 버전(ApkProvider.file)을 안드로이드 설치 화면으로 엽니다. */
+        void onSelfUpdate(String url);
     }
 
     static final String FILES = BuildConfig.FILES;
@@ -115,7 +117,18 @@ final class Installer {
             try {
                 download(url, apk, sha256);
                 state(url, "installing", -1, "");
-                commit(c, title, tag, url, apk);
+                PackageInfo info = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+                if (info == null) throw new UserError("설치할 수 없는 apk 파일이에요.");
+                if (info.packageName.equals(c.getPackageName())) {
+                    // 자신을 직접 바꾸면 안드로이드가 셀프마켓을 말없이 끕니다.
+                    // 안드로이드 설치 화면에 맡기면 진행 상황과 '열기' 버튼이 나옵니다.
+                    File self = ApkProvider.file(c);
+                    if (!apk.renameTo(self)) throw new UserError("저장 공간이 부족해요.");
+                    Listener l = listener;
+                    if (l != null) l.onSelfUpdate(url);
+                    return;
+                }
+                commit(c, info, title, tag, url, apk);
             } catch (Exception e) {
                 String m = e instanceof UserError ? e.getMessage() : "내려받지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.";
                 state(url, "error", -1, m);
@@ -157,10 +170,7 @@ final class Installer {
         }
     }
 
-    private static void commit(Context c, String title, String tag, String url, File apk) throws Exception {
-        PackageInfo info = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
-        if (info == null) throw new UserError("설치할 수 없는 apk 파일이에요.");
-
+    private static void commit(Context c, PackageInfo info, String title, String tag, String url, File apk) throws Exception {
         PackageInstaller installer = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(info.packageName);
@@ -202,7 +212,7 @@ final class Installer {
                 state(url, "done", 100, "");
                 break;
             case PackageInstaller.STATUS_FAILURE_ABORTED:
-                state(url, "cancelled", -1, "");
+                state(url, "cancelled", -1, "설치가 취소됐어요.");
                 break;
             case PackageInstaller.STATUS_FAILURE_CONFLICT:
                 state(url, "error", -1, "이미 설치된 앱과 서명이 달라요. 기존 앱을 지운 뒤 다시 설치해 주세요.");
