@@ -45,7 +45,7 @@ footer a{color:inherit}
   <input id="q" type="search" placeholder="앱 이름으로 찾기" aria-label="앱 이름으로 찾기" hidden>
 </header>
 <main><div id="list"></div><div id="msg" role="status">불러오는 중…</div></main>
-<footer><a id="up" href="#">새 파일 올리기 (관리자 전용)</a></footer>
+<footer><a href="admin.html">관리자</a></footer>
 <script>
 // 저장소 주소는 GitHub Pages 주소(사용자.github.io/저장소)에서 자동으로 알아냅니다.
 const owner = location.hostname.split('.')[0];
@@ -53,7 +53,6 @@ const repo = location.pathname.split('/')[1] || `${owner}.github.io`;
 const API = `https://api.github.com/repos/${owner}/${repo}/releases`;
 const KEY = `releases:${owner}/${repo}`;
 const $ = id => document.getElementById(id);
-$('up').href = `https://github.com/${owner}/${repo}/releases/new`;
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -91,6 +90,7 @@ function fileRow(asset) {
 
 const title = r => (r.name || r.tag_name).trim();
 const when = r => r.published_at || r.created_at;
+const version = r => r.tag_name.replace(title(r).replace(/\s+/g, '-') + '-', '');
 
 function render(releases) {
   // 제목이 같은 릴리스는 같은 앱의 여러 버전으로 묶습니다.
@@ -101,7 +101,7 @@ function render(releases) {
   $('list').replaceChildren(...[...apps].map(([name, [latest, ...older]]) => {
     const card = el('section', 'app');
     card.dataset.name = name.toLowerCase();
-    card.append(el('h2', '', name), el('div', 'meta', `${latest.tag_name} · ${date(when(latest))}`));
+    card.append(el('h2', '', name), el('div', 'meta', `${version(latest)} · ${date(when(latest))}`));
     if (latest.body && latest.body.trim()) card.append(el('p', 'notes', latest.body.trim()));
     card.append(...latest.assets.map(fileRow));
     if (older.length) {
@@ -109,7 +109,7 @@ function render(releases) {
       d.append(el('summary', '', `이전 버전 ${older.length}개`));
       older.forEach(r => {
         const o = el('div', 'old');
-        o.append(el('div', 'meta', `${r.tag_name} · ${date(when(r))}`), ...r.assets.map(fileRow));
+        o.append(el('div', 'meta', `${version(r)} · ${date(when(r))}`), ...r.assets.map(fileRow));
         d.append(o);
       });
       card.append(d);

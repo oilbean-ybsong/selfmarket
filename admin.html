@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>셀프마켓 관리자</title>
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <strong>셀프마켓 <span>관리자</span></strong>
+  <nav><a href="./" class="b">다운로드 화면</a><button class="b" id="logout" type="button">로그아웃</button></nav>
+</header>
+
+<main id="login" class="login" hidden>
+  <h1>셀프마켓 관리자</h1>
+  <p class="sub">GitHub 액세스 키로 로그인해요. 키는 이 브라우저에만 저장되고 GitHub로만 전송돼요.</p>
+  <form id="loginForm">
+    <label>액세스 키<input id="token" type="password" autocomplete="current-password" placeholder="github_pat_…" required></label>
+    <label class="check"><input id="keep" type="checkbox" checked> 이 기기에서 로그인 유지</label>
+    <button class="b p wide">로그인</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </form>
+  <details>
+    <summary>액세스 키가 없어요</summary>
+    <ol>
+      <li><a id="newToken" target="_blank" rel="noopener">키 만들기</a>를 열어요.</li>
+      <li><b>Repository access</b>에서 <b>Only select repositories</b>를 고르고 <b id="repoName"></b> 저장소만 선택해요.</li>
+      <li><b>Permissions</b>에 <b>Contents: Read and write</b>가 있는지 확인해요.</li>
+      <li><b>Generate token</b>을 누르고, 나온 키를 복사해 위에 붙여 넣어요.</li>
+    </ol>
+  </details>
+</main>
+
+<main id="app" class="app" hidden>
+  <section class="panel" aria-labelledby="upTitle">
+    <h2 id="upTitle">새 파일 올리기</h2>
+    <form id="upForm">
+      <fieldset id="fields">
+        <div class="two">
+          <label>앱 이름<input id="name" list="names" maxlength="80" required autocomplete="off"></label>
+          <label>버전<input id="ver" maxlength="40" placeholder="1.0.0" required autocomplete="off"></label>
+        </div>
+        <datalist id="names"></datalist>
+        <label>설명 (선택)<textarea id="notes" rows="3" placeholder="이번 버전에서 바뀐 점"></textarea></label>
+        <label class="drop" id="drop"><b>파일을 끌어다 놓거나 눌러서 고르세요</b><span class="sub">apk, exe, zip 등 · 한 번에 500MB까지</span><input id="files" type="file" multiple></label>
+        <ul id="picked"></ul>
+        <button class="b p wide">올리기</button>
+      </fieldset>
+      <div id="prog" hidden><progress id="bar" max="1" value="0"></progress></div>
+      <p id="upMsg" role="status"></p>
+    </form>
+  </section>
+  <section aria-labelledby="listTitle">
+    <h2 id="listTitle">올린 앱</h2>
+    <div id="list"></div>
+    <p id="listMsg" class="sub" role="status"></p>
+  </section>
+</main>
+
+<dialog id="edit" aria-labelledby="editTitle">
+  <form id="editForm">
+    <h2 id="editTitle">정보 수정</h2>
+    <label>앱 이름<input id="eName" maxlength="80" required></label>
+    <label>설명<textarea id="eNotes" rows="5"></textarea></label>
+    <p class="err" id="editErr" role="alert"></p>
+    <div class="row"><button class="b" type="button" data-close>취소</button><button class="b p">저장</button></div>
+  </form>
+</dialog>
+<dialog id="del" aria-labelledby="delTitle">
+  <form id="delForm">
+    <h2 id="delTitle">삭제할까요?</h2>
+    <p id="delText"></p>
+    <p class="err" id="delErr" role="alert"></p>
+    <div class="row"><button class="b" type="button" data-close>취소</button><button class="b d">삭제</button></div>
+  </form>
+</dialog>
+<script src="admin.js"></script>
+</body>
+</html>

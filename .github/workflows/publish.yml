@@ -1,0 +1,46 @@
+# 관리자 화면(admin.html)이 upload/* 브랜치에 올린 조각 파일을 합쳐 릴리스로 게시합니다.
+# repository_dispatch는 이 저장소에 쓰기 권한이 있는 토큰으로만 실행할 수 있습니다.
+name: publish
+run-name: 파일 게시
+on:
+  repository_dispatch:
+    types: [publish]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: ${{ github.event.repository.default_branch }}
+      BRANCH: ${{ github.event.client_payload.branch }}
+    steps:
+      - name: 합치고 게시하기
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BRANCH" =~ ^upload/[a-z0-9-]+$ ]] || { echo "잘못된 브랜치 이름"; exit 1; }
+          git clone -q --depth 1 --branch "$BRANCH" "https://github.com/$GH_REPO.git" src
+          mkdir out
+          m=src/manifest.json
+          args=()
+          for ((i = 0; i < $(jq '.files | length' "$m"); i++)); do
+            name=$(jq -r ".files[$i].name" "$m")
+            label=$(jq -r ".files[$i].label" "$m")
+            size=$(jq -r ".files[$i].size" "$m")
+            parts=$(jq -r ".files[$i].parts" "$m")
+            [[ "$name" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ && "$parts" =~ ^[0-9]+$ ]] || { echo "잘못된 파일 정보"; exit 1; }
+            for ((p = 0; p < parts; p++)); do cat "src/$i-$p"; done > "out/$name"
+            [[ "$(stat -c %s "out/$name")" == "$size" ]] || { echo "$name 크기가 다릅니다"; exit 1; }
+            args+=("out/$name#$label")
+          done
+          jq -r '.notes' "$m" > notes.txt
+          gh release create "$(jq -r '.tag' "$m")" --title "$(jq -r '.title' "$m")" \
+            --notes-file notes.txt --target "$TARGET" "${args[@]}"
+      - name: 임시 브랜치 지우기
+        if: always()
+        shell: bash
+        run: |
+          [[ "$BRANCH" =~ ^upload/[a-z0-9-]+$ ]] && gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$BRANCH"

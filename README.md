@@ -4,15 +4,17 @@
 
 ## 파일 올리기
 
-이 저장소에 쓰기 권한이 있는 계정만 올릴 수 있습니다.
+[관리자 화면](https://oilbean-ybsong.github.io/selfmarket/admin.html)에 GitHub 액세스 키로 로그인해 올립니다.
+키는 이 저장소만 선택하고 **Contents: Read and write** 권한을 줍니다. 키를 아는 사람은 파일을 바꿀 수 있으니 공유하지 마세요.
 
-1. **Releases > Draft a new release**를 엽니다.
-2. 태그에 앱과 버전을 영어로 적습니다. 예: `myapp-1.0`
-3. 제목에 앱 이름을 적습니다. 새 버전도 **같은 제목**을 쓰면 한 앱으로 묶입니다.
-4. apk, exe, zip 등의 파일을 첨부하고 업로드가 끝나면 **Publish release**를 누릅니다.
+앱 이름이 같으면 한 앱의 여러 버전으로 묶입니다. 한 번에 500MB까지 올릴 수 있습니다.
+더 큰 파일(2GB 미만)은 Releases에서 직접 올리세요.
 
-파일 이름은 영어, 숫자, `-`, `_`, `.`만 쓰세요. 파일 하나는 2GB 미만이어야 합니다.
-다운로드 화면에는 자동으로 나타납니다.
+## 구조
+
+- `index.html`: 다운로드 화면. 릴리스 목록을 GitHub API로 읽습니다.
+- `admin.html`, `admin.css`, `admin.js`: 관리자 화면.
+- `.github/workflows/publish.yml`: 브라우저에서는 릴리스 파일을 직접 올리기 어려워, 관리자 화면이 임시 브랜치에 나눠 올린 파일을 합쳐 릴리스로 게시합니다.
 
 ## 주의
 
