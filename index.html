@@ -41,6 +41,7 @@ main,footer{max-width:960px;margin:auto;padding:20px}
 .open{flex:1;min-width:0;display:flex;align-items:center;gap:18px;text-align:left;padding:14px 0 14px 12px;border-radius:16px}
 .open .text>span{display:block}.title{font-size:16px;font-weight:500}
 .state{color:var(--sub);font-size:14px}.state:empty{display:none}
+.menu{display:flex;margin-top:8px}
 .item+.state{padding:0 0 10px 82px}
 #msg{color:var(--sub);text-align:center;padding:56px 0}#msg .b{margin-top:14px}
 .back{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;margin:0 0 8px -10px}.back:hover{background:var(--soft)}
@@ -60,7 +61,8 @@ footer{padding-bottom:40px;font-size:14px;color:var(--sub)}footer a{color:inheri
 @media(max-width:600px){
   .bar{padding:8px 16px;gap:12px}.brand span{display:none}
   main,footer{padding:14px 16px}h1{font-size:24px}
-  .icon{width:56px;height:56px;font-size:25px}.open{gap:14px}.item+.state{padding-left:70px}
+  .icon{width:56px;height:56px;font-size:25px}.open{gap:14px}.menu{display:flex;margin-top:8px}
+.item+.state{padding-left:70px}
   .hero .icon{width:76px;height:76px;font-size:34px}.hero{gap:16px}
   .btns{width:100%}.btns .b{flex:1}
 }
@@ -148,6 +150,12 @@ function refreshButtons() {
     x.button.textContent = text;
     x.pkg = pkg;
     x.note.textContent = s.message || '';
+    if (s.message && s.blocked && app.openBlocker) {
+      const open = el('button', 'b menu', '차단 끄는 메뉴 열기');
+      open.type = 'button';
+      open.onclick = () => app.openBlocker();
+      x.note.append(open);
+    }
   });
 }
 function installButton(asset, release, latest) {
@@ -184,18 +192,22 @@ window.onSelfMarketInstall = (url, state, progress, message) => {
   const s = states.get(url);
   if (!s) return;
   s.working = state === 'downloading' ? (progress < 0 ? '받는 중' : `${progress}%`) : state === 'installing' ? '설치 중' : '';
-  s.message = message;
+  // 차단된 설치가 '취소'로만 전달되기도 해서, 차단 기능이 있는 휴대폰이면 메뉴도 함께 안내합니다.
+  s.blocked = !!message && state !== 'downloading' && !!app.hasBlocker && app.hasBlocker();
+  s.message = message + (s.blocked ? ' ' + BLOCK_HELP : '');
   refreshButtons();
 };
 let loadedAt = 0;
 // 삼성 '보안 위험 자동 차단'처럼 설치 확인 창이 막히면 안드로이드가 결과를 알려주지 않습니다.
 // 앱으로 돌아온 뒤에도 소식이 없으면 버튼을 되돌립니다. 늦게라도 설치되면 '열기'로 바뀝니다.
+const BLOCK_HELP = "차단 안내가 떴다면 '보안 위험 자동 차단'을 끄고 다시 눌러 주세요. 설치한 뒤에는 다시 켜는 게 안전해요.";
 function releaseStuck() {
   const stuck = [...states.values()].filter(s => s.working === '설치 중');
   if (stuck.length) setTimeout(() => {
     stuck.filter(s => s.working === '설치 중').forEach(s => {
       s.working = '';
-      s.message = "아직 설치되지 않았어요. 차단 안내가 떴다면 휴대폰 설정의 '보안 위험 자동 차단'을 확인해 주세요.";
+      s.blocked = true;
+      s.message = '아직 설치되지 않았어요. ' + BLOCK_HELP;
     });
     refreshButtons();
   }, 8000);

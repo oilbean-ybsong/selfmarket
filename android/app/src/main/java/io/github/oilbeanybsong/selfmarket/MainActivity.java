@@ -36,6 +36,8 @@ public class MainActivity extends Activity implements Installer.Listener {
     static final String HOME = BuildConfig.HOME;
     private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3, SELF_UPDATE = 4;
 
+    private static final String BLOCKER = "com.samsung.android.rampart";
+
     private static long lastCrash;
 
     private WebView web;
@@ -154,6 +156,24 @@ public class MainActivity extends Activity implements Installer.Listener {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (ActivityNotFoundException ignored) {
+        }
+    }
+
+    /** 삼성 '보안 위험 자동 차단' 설정을 엽니다. 앱이 직접 끌 수는 없습니다. */
+    private void openBlockerSettings() {
+        Intent[] screens = {
+                new Intent().setClassName(BLOCKER, BLOCKER + ".ui.MainSettingActivity"),
+                new Intent(BLOCKER + ".action.MAIN_SETTING_ACTIVITY").setPackage(BLOCKER),
+                new Intent(Settings.ACTION_SECURITY_SETTINGS),
+                new Intent(Settings.ACTION_SETTINGS),
+        };
+        // One UI 버전마다 열 수 있는 화면이 달라 가까운 화면부터 차례로 시도합니다.
+        for (Intent i : screens) {
+            try {
+                startActivity(i);
+                return;
+            } catch (ActivityNotFoundException | SecurityException ignored) {
+            }
         }
     }
 
@@ -319,6 +339,17 @@ public class MainActivity extends Activity implements Installer.Listener {
             if (i == null) return false;
             runOnUiThread(() -> startActivity(i));
             return true;
+        }
+
+        /** 삼성 '보안 위험 자동 차단'이 있는 휴대폰인지 알려줍니다. 켜져 있는지는 알 수 없습니다. */
+        @JavascriptInterface
+        public boolean hasBlocker() throws JSONException {
+            return Installer.version(MainActivity.this, BLOCKER).length() > 0;
+        }
+
+        @JavascriptInterface
+        public void openBlocker() {
+            runOnUiThread(MainActivity.this::openBlockerSettings);
         }
 
         @JavascriptInterface
