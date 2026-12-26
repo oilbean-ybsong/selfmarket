@@ -180,7 +180,10 @@ function fileRow(asset, release, latest) {
 
 const title = r => (r.name || r.tag_name).trim();
 const when = r => r.published_at || r.created_at;
-const version = r => r.tag_name.replace(title(r).replace(/\s+/g, '-') + '-', '');
+const version = r => {
+  const own = title(r).replace(/\s+/g, '-') + '-';
+  return r.tag_name.startsWith(own) ? r.tag_name.slice(own.length) : r.tag_name.replace(/^.*?-(?=v?\d)/, '');
+};
 
 function render(releases) {
   // 제목이 같은 릴리스는 같은 앱의 여러 버전으로 묶습니다.

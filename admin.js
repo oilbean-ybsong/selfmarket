@@ -34,7 +34,14 @@ const date = s => new Date(s).toLocaleDateString('ko-KR', { year: 'numeric', mon
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const title = r => (r.name || r.tag_name).trim();
 const when = r => r.published_at || r.created_at;
-const version = r => r.tag_name.replace(title(r).replace(/\s+/g, '-') + '-', '');
+// 앱 이름을 바꾸면 태그의 이름과 달라지므로, 그때는 숫자로 시작하는 부분부터 버전으로 봅니다.
+const version = r => {
+  const own = title(r).replace(/\s+/g, '-') + '-';
+  return r.tag_name.startsWith(own) ? r.tag_name.slice(own.length) : r.tag_name.replace(/^.*?-(?=v?\d)/, '');
+};
+const count = n => n.toLocaleString('ko-KR');
+const downloads = list => list.flatMap(r => r.assets).reduce((n, a) => n + a.download_count, 0);
+const bytes = r => r.assets.reduce((n, a) => n + a.size, 0);
 
 class ApiError extends Error {
   constructor(status) {
@@ -69,14 +76,15 @@ function api(method, path, body, onprogress) {
 /* 로그인 */
 function show(loggedIn) {
   $('login').hidden = loggedIn;
-  $('top').hidden = $('app').hidden = !loggedIn;
+  $('app').hidden = !loggedIn;
 }
 function logout(message = '') {
   localStorage.removeItem(KEY);
   sessionStorage.removeItem(KEY);
   token = '';
   releases = [];
-  $('list').replaceChildren();
+  view = { page: 'list' };
+  render();
   $('loginErr').textContent = message;
   show(false);
 }
@@ -101,9 +109,37 @@ $('loginForm').onsubmit = async e => {
   }
 };
 
+/* 화면 이동: 휴대폰의 뒤로 가기가 되도록 방문 기록에 남깁니다. */
+let view = { page: 'list' };
+function draw() {
+  if (view.page === 'app' && !appsByName().has(view.name)) view = { page: 'list' };
+  for (const p of ['list', 'app', 'upload']) $(`v-${p}`).hidden = view.page !== p;
+  document.querySelectorAll('.side [data-go]').forEach(b => {
+    if (b.dataset.go === (view.page === 'upload' ? 'upload' : 'list')) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+  if (view.page === 'app') drawApp(view.name);
+}
+function go(page, name) {
+  if (page !== view.page || name !== view.name) history.pushState({ page, name }, '');
+  view = { page, name };
+  draw();
+  scrollTo(0, 0);
+}
+addEventListener('popstate', e => { view = e.state || { page: 'list' }; draw(); });
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+
+let snackTimer;
+function snack(text) {
+  $('snack').textContent = text;
+  $('snack').hidden = false;
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(() => $('snack').hidden = true, 5000);
+}
+
 /* 목록 */
 async function load() {
-  $('listMsg').textContent = '불러오는 중…';
+  if (!releases.length) $('listMsg').textContent = '불러오는 중…';
   try {
     const all = [];
     for (let page = 1; ; page++) {
@@ -116,64 +152,132 @@ async function load() {
   } catch (err) {
     if (err.status === 401) return logout(err.message);
     $('listMsg').textContent = err.message;
+    if (releases.length) snack(err.message);
   }
 }
 
-async function copy(b, url) {
+async function copy(url) {
   try {
     if (window.SelfMarketApp) window.SelfMarketApp.copy(url);
     else await navigator.clipboard.writeText(url);
-    b.textContent = '복사됨';
-    setTimeout(() => b.textContent = '링크 복사', 1800);
+    snack('다운로드 링크를 복사했어요.');
   } catch { prompt('이 링크를 복사하세요', url); }
 }
 
-function render() {
-  const apps = Map.groupBy ? Map.groupBy(releases, title)
-    : releases.reduce((m, r) => m.set(title(r), [...(m.get(title(r)) || []), r]), new Map());
-  $('names').replaceChildren(...[...apps.keys()].map(n => { const o = el('option'); o.value = n; return o; }));
-  $('listMsg').textContent = apps.size ? '' : '아직 올린 앱이 없어요. 첫 파일을 올려 보세요.';
-  $('list').replaceChildren(...[...apps].map(([name, versions]) => {
-    const card = el('article', 'card'), head = el('div', 'head'), left = el('div');
-    const downloads = versions.flatMap(r => r.assets).reduce((n, a) => n + a.download_count, 0);
-    left.append(el('h3', '', name), el('div', 'sub', `버전 ${versions.length}개 · 다운로드 ${downloads.toLocaleString('ko-KR')}회`));
-    head.append(left, button('새 버전 올리기', '', () => {
-      if (busy) return;
-      $('name').value = name;
-      $('upForm').scrollIntoView({ block: 'center' });
-      $('ver').focus();
-    }));
-    card.append(head, ...versions.map(versionRow));
-    return card;
-  }));
+function appsByName() {
+  const m = new Map();
+  releases.forEach(r => m.set(title(r), [...(m.get(title(r)) || []), r]));
+  return m;
 }
 
-function versionRow(r) {
-  const row = el('div', 'ver'), head = el('div', 'vh'), info = el('div'), actions = el('div');
-  info.append(el('b', '', version(r)), ' ', el('span', 'sub', date(when(r))));
-  actions.append(button('수정', 's', () => openEdit(r)), button('삭제', 't', () => openDelete(r)));
+function icon(name) {
+  let n = 0;
+  for (const c of name) n = (n * 7 + c.codePointAt(0)) % 1009;
+  const e = el('span', `icon c${n % 6}`, [...name][0].toUpperCase());
+  e.setAttribute('aria-hidden', 'true');
+  return e;
+}
+
+function render() {
+  const apps = appsByName();
+  $('names').replaceChildren(...[...apps.keys()].map(n => { const o = el('option'); o.value = n; return o; }));
+  $('summary').textContent = apps.size ? `앱 ${apps.size}개 · 전체 다운로드 ${count(downloads(releases))}회` : '';
+  const q = $('q').value.trim().toLowerCase();
+  const shown = [...apps].filter(([name]) => name.toLowerCase().includes(q));
+  $('listMsg').textContent = shown.length ? '' : apps.size ? '찾는 앱이 없어요.' : '아직 올린 앱이 없어요. 첫 앱을 올려 보세요.';
+  $('list').replaceChildren(...shown.map(([name, versions]) => {
+    const row = el('button', 'item'), text = el('span', 'text'), latest = versions[0];
+    row.type = 'button';
+    text.append(el('span', 'title', name), el('span', 'sub', `${version(latest)} · ${size(bytes(latest))}`), el('span', 'sub', `${date(when(latest))} 업데이트`));
+    const n = el('span', 'num');
+    n.append(el('b', '', count(downloads(versions))), el('span', 'sub', '다운로드'));
+    row.append(icon(name), text, n);
+    row.onclick = () => go('app', name);
+    return row;
+  }));
+  draw();
+}
+$('q').oninput = () => { if (view.page !== 'list') go('list'); render(); };
+
+function drawApp(name) {
+  const versions = appsByName().get(name), latest = versions[0];
+  const back = button('', 'back', () => go('list'));
+  back.setAttribute('aria-label', '내 앱으로 돌아가기');
+  back.innerHTML = '<svg aria-hidden="true"><use href="#i-back"/></svg>';
+
+  const hero = el('div', 'hero'), names = el('div', 'text');
+  names.append(el('h1', '', name), el('p', 'sub', `${date(when(latest))} 업데이트`));
+  hero.append(icon(name), names);
+
+  const stats = el('dl', 'stats');
+  [['다운로드', `${count(downloads(versions))}회`], ['최신 버전', version(latest)], ['크기', size(bytes(latest))], ['버전 수', `${versions.length}개`]].forEach(([k, v]) => {
+    const d = el('div');
+    d.append(el('dt', '', k), el('dd', '', v));
+    stats.append(d);
+  });
+
+  const actions = el('div', 'actions');
+  actions.append(button('새 버전 올리기', 'p', () => {
+    if (!busy) $('name').value = name;
+    go('upload');
+    $('ver').focus();
+  }), button('이름 바꾸기', '', () => openRename(name, versions)));
+
+  const history = el('section');
+  history.append(el('h2', '', '버전 기록'), ...versions.map((r, i) => versionRow(r, i === 0)));
+  $('v-app').replaceChildren(back, hero, stats, actions, history);
+}
+
+function versionRow(r, latest) {
+  const row = el('article', 'ver'), head = el('div', 'vh'), info = el('div'), actions = el('div', 'links');
+  info.append(el('b', '', version(r)));
+  if (latest) info.append(el('span', 'chip', '최신'));
+  info.append(el('div', 'sub', `${date(when(r))} · 다운로드 ${count(downloads([r]))}회`));
+  actions.append(button('설명 수정', 't', () => openNotes(r)), button('삭제', 't red', () => openDelete(r)));
   head.append(info, actions);
   row.append(head);
   if (r.body && r.body.trim()) row.append(el('p', 'notes', r.body.trim()));
   r.assets.forEach(a => {
-    const file = el('div', 'file'), text = el('div');
-    text.append(el('div', '', a.label || a.name), el('div', 'sub', `${size(a.size)} · 다운로드 ${a.download_count.toLocaleString('ko-KR')}회`));
-    const link = button('링크 복사', '', () => copy(link, a.browser_download_url));
-    file.append(text, link);
+    const file = el('div', 'file'), text = el('div', 'text');
+    text.append(el('div', '', a.label || a.name), el('div', 'sub', size(a.size)));
+    file.append(text, button('링크 복사', '', () => copy(a.browser_download_url)));
     row.append(file);
   });
   return row;
 }
 
 /* 수정, 삭제 */
-let target;
+let target, save;
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
-function openEdit(r) {
-  target = r;
-  $('eName').value = title(r);
-  $('eNotes').value = r.body || '';
+function openEdit(heading, field, value, work) {
+  $('editTitle').textContent = heading;
+  $('eNameRow').hidden = field !== 'eName';
+  $('eNotesRow').hidden = field !== 'eNotes';
+  $('eName').required = field === 'eName';
+  $(field).value = value;
   $('editErr').textContent = '';
+  save = work;
   $('edit').showModal();
+  $(field).focus();
+}
+function openNotes(r) {
+  openEdit(`${title(r)} ${version(r)}`, 'eNotes', r.body || '', async () => {
+    await api('PATCH', `/releases/${r.id}`, { body: $('eNotes').value });
+    snack('설명을 바꿨어요.');
+  });
+}
+function openRename(name, versions) {
+  openEdit('이름 바꾸기', 'eName', name, async () => {
+    const to = $('eName').value.trim();
+    if (!to) throw new Error('앱 이름을 입력해 주세요.');
+    if (to === name) return;
+    if (appsByName().has(to)) throw new Error('같은 이름의 앱이 이미 있어요.');
+    // 한 앱으로 계속 묶이도록 모든 버전의 이름을 함께 바꿉니다.
+    for (const r of versions) await api('PATCH', `/releases/${r.id}`, { name: to });
+    view = { page: 'app', name: to };
+    history.replaceState(view, '');
+    snack('이름을 바꿨어요.');
+  });
 }
 function openDelete(r) {
   target = r;
@@ -183,7 +287,8 @@ function openDelete(r) {
 }
 async function submitDialog(e, dialog, errorId, work) {
   e.preventDefault();
-  e.submitter.disabled = true;
+  const submit = e.submitter;
+  submit.disabled = true;
   try {
     await work();
     $(dialog).close();
@@ -191,15 +296,15 @@ async function submitDialog(e, dialog, errorId, work) {
   } catch (err) {
     $(errorId).textContent = err.message;
   } finally {
-    e.submitter.disabled = false;
+    submit.disabled = false;
   }
 }
-$('editForm').onsubmit = e => submitDialog(e, 'edit', 'editErr', () =>
-  api('PATCH', `/releases/${target.id}`, { name: $('eName').value.trim(), body: $('eNotes').value }));
+$('editForm').onsubmit = e => submitDialog(e, 'edit', 'editErr', () => save());
 $('delForm').onsubmit = e => submitDialog(e, 'del', 'delErr', async () => {
   await api('DELETE', `/releases/${target.id}`);
   // 태그가 남으면 같은 버전을 다시 올릴 수 없습니다. 이미 없으면 넘어갑니다.
   await api('DELETE', `/git/refs/tags/${encodeURIComponent(target.tag_name)}`).catch(() => {});
+  snack('삭제했어요.');
 });
 
 /* 파일 고르기 */
@@ -211,7 +316,7 @@ function pick(list) {
 function drawPicked() {
   $('picked').replaceChildren(...picked.map((f, i) => {
     const li = el('li');
-    li.append(el('span', '', `${f.name} (${size(f.size)})`), button('빼기', 't', () => { picked.splice(i, 1); drawPicked(); }));
+    li.append(el('span', '', `${f.name} (${size(f.size)})`), button('빼기', 't red', () => { picked.splice(i, 1); drawPicked(); }));
     return li;
   }));
 }
@@ -326,8 +431,10 @@ $('upForm').onsubmit = async e => {
     picked = [];
     drawPicked();
     $('upForm').reset();
-    say(`${name} ${ver}을(를) 올렸어요. 다운로드 화면에도 나타나요.`);
+    say('');
     await load();
+    if (view.page === 'upload') go('app', name);
+    snack(`${name} ${ver} 버전을 올렸어요. 다운로드 화면에도 나타나요.`);
   } catch (err) {
     say(err.message, true);
   } finally {

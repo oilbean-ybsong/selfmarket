@@ -8,17 +8,23 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>셀프마켓 관리자</title>
-<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="admin.css?v=2">
 </head>
 <body>
-<header class="top" id="top" hidden>
-  <strong>셀프마켓 <span>관리자</span></strong>
-  <nav><a href="./" class="b">다운로드 화면</a><button class="b" id="logout" type="button">로그아웃</button></nav>
-</header>
+<svg hidden>
+  <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 7V6a4 4 0 0 1 8 0v1h3.2a1 1 0 0 1 1 1.1l-1 11a2 2 0 0 1-2 1.9H6.8a2 2 0 0 1-2-1.9l-1-11A1 1 0 0 1 4.8 7zm2 0h4V6a2 2 0 0 0-4 0zm1 3v4H8.5l3.5 4 3.5-4H13v-4z" fill-rule="evenodd"/></symbol>
+  <symbol id="i-apps" viewBox="0 0 24 24"><path d="M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M11 16V7.8L7.7 11.1 6.3 9.7 12 4l5.7 5.7-1.4 1.4L13 7.8V16zM5 20a1 1 0 0 1-1-1v-4h2v3h12v-3h2v4a1 1 0 0 1-1 1z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M10 4a6 6 0 0 1 4.7 9.7l5 5-1.4 1.4-5-5A6 6 0 1 1 10 4zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M5 5h6v2H7v10h10v-4h2v6H5zm8 0h6v6h-2V8.4l-6.3 6.3-1.4-1.4L15.6 7H13z"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M5 4h8v2H7v12h6v2H5zm11 4 4 4-4 4-1.4-1.4 1.6-1.6H10v-2h6.2l-1.6-1.6z"/></symbol>
+</svg>
 
 <main id="login" class="login" hidden>
-  <h1>셀프마켓 관리자</h1>
-  <p class="sub">GitHub 액세스 키로 로그인해요. 키는 이 브라우저에만 저장되고 GitHub로만 전송돼요.</p>
+  <svg class="logo" aria-hidden="true"><use href="#i-bag"/></svg>
+  <h1>로그인</h1>
+  <p class="sub">GitHub 액세스 키로 셀프마켓 관리자에 들어가요. 키는 이 브라우저에만 저장되고 GitHub로만 전송돼요.</p>
   <form id="loginForm">
     <label>액세스 키<input id="token" type="password" autocomplete="current-password" placeholder="github_pat_…" required></label>
     <label class="check"><input id="keep" type="checkbox" checked> 이 기기에서 로그인 유지</label>
@@ -36,37 +42,51 @@
   </details>
 </main>
 
-<main id="app" class="app" hidden>
-  <section class="panel" aria-labelledby="upTitle">
-    <h2 id="upTitle">새 파일 올리기</h2>
-    <form id="upForm">
-      <fieldset id="fields">
-        <div class="two">
-          <label>앱 이름<input id="name" list="names" maxlength="80" required autocomplete="off"></label>
-          <label>버전<input id="ver" maxlength="40" placeholder="1.0.0" required autocomplete="off"></label>
-        </div>
-        <datalist id="names"></datalist>
-        <label>설명 (선택)<textarea id="notes" rows="3" placeholder="이번 버전에서 바뀐 점"></textarea></label>
-        <label class="drop" id="drop"><b>파일을 끌어다 놓거나 눌러서 고르세요</b><span class="sub">apk, exe, zip 등 · 한 번에 500MB까지</span><input id="files" type="file" multiple></label>
-        <ul id="picked"></ul>
-        <button class="b p wide">올리기</button>
-      </fieldset>
-      <div id="prog" hidden><progress id="bar" max="1" value="0"></progress></div>
-      <p id="upMsg" role="status"></p>
-    </form>
-  </section>
-  <section aria-labelledby="listTitle">
-    <h2 id="listTitle">올린 앱</h2>
-    <div id="list"></div>
-    <p id="listMsg" class="sub" role="status"></p>
-  </section>
-</main>
+<div id="app" class="shell" hidden>
+  <header class="top">
+    <button class="brand" type="button" data-go="list"><svg aria-hidden="true"><use href="#i-bag"/></svg><span>셀프마켓</span></button>
+    <label class="search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="q" type="search" placeholder="앱 검색" aria-label="앱 검색" autocomplete="off"></label>
+    <a class="round" href="./" title="다운로드 화면" aria-label="다운로드 화면"><svg aria-hidden="true"><use href="#i-store"/></svg></a>
+    <button class="round" id="logout" type="button" title="로그아웃" aria-label="로그아웃"><svg aria-hidden="true"><use href="#i-out"/></svg></button>
+  </header>
+  <nav class="side" aria-label="메뉴">
+    <button type="button" data-go="list"><span class="ico"><svg aria-hidden="true"><use href="#i-apps"/></svg></span>내 앱</button>
+    <button type="button" data-go="upload"><span class="ico"><svg aria-hidden="true"><use href="#i-up"/></svg></span>올리기</button>
+  </nav>
+  <main>
+    <section id="v-list">
+      <h1>내 앱</h1>
+      <p class="sub" id="summary"></p>
+      <div id="list"></div>
+      <p id="listMsg" class="empty" role="status"></p>
+    </section>
+    <section id="v-app" hidden></section>
+    <section id="v-upload" hidden>
+      <h1>앱 올리기</h1>
+      <form id="upForm">
+        <fieldset id="fields">
+          <label class="drop" id="drop"><svg aria-hidden="true"><use href="#i-up"/></svg><b>파일을 끌어다 놓거나 눌러서 고르세요</b><span class="sub">apk, exe, zip 등 · 한 번에 500MB까지</span><input id="files" type="file" multiple></label>
+          <ul id="picked"></ul>
+          <div class="two">
+            <label>앱 이름<input id="name" list="names" maxlength="80" required autocomplete="off"></label>
+            <label>버전<input id="ver" maxlength="40" placeholder="1.0.0" required autocomplete="off"></label>
+          </div>
+          <datalist id="names"></datalist>
+          <label>새로운 기능 (선택)<textarea id="notes" rows="4" placeholder="이번 버전에서 바뀐 점"></textarea></label>
+          <button class="b p">올리기</button>
+        </fieldset>
+        <div id="prog" hidden><progress id="bar" max="1" value="0"></progress></div>
+        <p id="upMsg" role="status"></p>
+      </form>
+    </section>
+  </main>
+</div>
 
 <dialog id="edit" aria-labelledby="editTitle">
   <form id="editForm">
-    <h2 id="editTitle">정보 수정</h2>
-    <label>앱 이름<input id="eName" maxlength="80" required></label>
-    <label>설명<textarea id="eNotes" rows="5"></textarea></label>
+    <h2 id="editTitle"></h2>
+    <label id="eNameRow">앱 이름<input id="eName" maxlength="80"></label>
+    <label id="eNotesRow">새로운 기능<textarea id="eNotes" rows="6"></textarea></label>
     <p class="err" id="editErr" role="alert"></p>
     <div class="row"><button class="b" type="button" data-close>취소</button><button class="b p">저장</button></div>
   </form>
@@ -79,6 +99,7 @@
     <div class="row"><button class="b" type="button" data-close>취소</button><button class="b d">삭제</button></div>
   </form>
 </dialog>
-<script src="admin.js"></script>
+<div id="snack" role="status" hidden></div>
+<script src="admin.js?v=2"></script>
 </body>
 </html>
