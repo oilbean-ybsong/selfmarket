@@ -16,6 +16,11 @@
 - `admin.html`, `admin.css`, `admin.js`: 관리자 화면.
 - `.github/workflows/publish.yml`: 브라우저에서는 릴리스 파일을 직접 올리기 어려워, 관리자 화면이 임시 브랜치에 나눠 올린 파일을 합쳐 릴리스로 게시합니다.
 
+- `android/`: 셀프마켓 안드로이드 앱. 위 웹 화면을 그대로 보여주고, apk 설치와 업데이트를 맡습니다.
+
+앱 빌드: `cd android && gradle -Psigning=서명정보.properties assembleRelease`
+서명 키는 저장소에 없습니다. 새 버전은 반드시 같은 키로 서명해야 업데이트됩니다.
+
 ## 주의
 
 공개 저장소이므로 누구나 파일을 받을 수 있습니다. 비밀번호나 API 키가 든 파일은 올리지 마세요.

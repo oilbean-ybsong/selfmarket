@@ -25,6 +25,9 @@ h2{margin:0;font-size:20px;line-height:1.35}
 .info{flex:1 1 200px;min-width:0}
 .name{font-weight:600}
 .btns{display:flex;gap:8px}
+.state{flex-basis:100%;margin:0;color:var(--sub);font-size:14px}
+.state:empty{display:none}
+.b:disabled{opacity:.65;cursor:default}
 .b{font:inherit;font-weight:600;font-size:15px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
 .b.p{background:var(--main);border-color:var(--main);color:var(--on)}
 .b:hover{filter:brightness(1.08)}
@@ -65,18 +68,65 @@ const date = s => new Date(s).toLocaleDateString('ko-KR', { year: 'numeric', mon
 const kinds = { apk: 'Android', exe: 'Windows', msi: 'Windows', dmg: 'macOS', pkg: 'macOS', deb: 'Linux', appimage: 'Linux', zip: '압축 파일' };
 const kind = name => kinds[name.split('.').pop().toLowerCase()];
 
+// 셀프마켓 안드로이드 앱 안에서 열렸을 때만 있는 설치 기능입니다.
+const app = window.SelfMarketApp;
+const same = (a, b) => a.replace(/-v(?=\d)/, '-') === b.replace(/-v(?=\d)/, '-');
+const installButtons = [];
+function refreshButtons() {
+  const installed = JSON.parse(app.installed());
+  installButtons.forEach(b => {
+    if (b.disabled) return;
+    const now = installed[b.dataset.title];
+    b.pkg = now && same(now.tag, b.dataset.tag) ? now.pkg : '';
+    b.textContent = b.pkg ? '열기' : now && b.dataset.latest ? '업데이트' : '설치';
+  });
+}
+function installButton(asset, release, latest) {
+  const b = el('button', 'b p');
+  b.type = 'button';
+  Object.assign(b.dataset, { title: title(release), tag: release.tag_name, url: asset.browser_download_url });
+  if (latest) b.dataset.latest = '1';
+  b.onclick = () => {
+    if (b.pkg) return app.open(b.pkg) || (b.closest('.file').querySelector('.state').textContent = '이 앱은 열 수 있는 화면이 없어요.');
+    b.disabled = true;
+    b.textContent = '준비 중';
+    b.closest('.file').querySelector('.state').textContent = '';
+    app.install(b.dataset.title, b.dataset.tag, b.dataset.url, (asset.digest || '').replace(/^sha256:/, ''));
+  };
+  installButtons.push(b);
+  return b;
+}
+window.onSelfMarketInstall = (url, state, progress, message) => {
+  const b = installButtons.find(x => x.dataset.url === url);
+  if (!b) return;
+  if (state === 'downloading') b.textContent = progress < 0 ? '받는 중' : `${progress}%`;
+  else if (state === 'installing') b.textContent = '설치 중';
+  else {
+    b.disabled = false;
+    b.closest('.file').querySelector('.state').textContent = message;
+    refreshButtons();
+  }
+};
+window.onSelfMarketResume = () => refreshButtons();
+
 async function copy(button, url) {
   try {
-    await navigator.clipboard.writeText(url);
+    if (app) app.copy(url);
+    else await navigator.clipboard.writeText(url);
     button.textContent = '복사됨';
     setTimeout(() => button.textContent = '링크 복사', 1800);
   } catch { prompt('이 링크를 복사하세요', url); }
 }
 
-function fileRow(asset) {
+function fileRow(asset, release, latest) {
   const row = el('div', 'file'), info = el('div', 'info'), btns = el('div', 'btns');
   info.append(el('div', 'name', asset.label || asset.name),
     el('div', 'meta', [kind(asset.name), size(asset.size)].filter(Boolean).join(' · ')));
+  if (app && /\.apk$/i.test(asset.name)) {
+    btns.append(installButton(asset, release, latest));
+    row.append(info, btns, el('p', 'state'));
+    return row;
+  }
   const get = el('a', 'b p', '다운로드');
   get.href = asset.browser_download_url;
   get.setAttribute('aria-label', `${asset.label || asset.name} 다운로드`);
@@ -94,6 +144,7 @@ const version = r => r.tag_name.replace(title(r).replace(/\s+/g, '-') + '-', '')
 
 function render(releases) {
   // 제목이 같은 릴리스는 같은 앱의 여러 버전으로 묶습니다.
+  installButtons.length = 0;
   const apps = new Map();
   releases.filter(r => !r.draft && r.assets.length)
     .sort((a, b) => when(b).localeCompare(when(a)))
@@ -103,19 +154,20 @@ function render(releases) {
     card.dataset.name = name.toLowerCase();
     card.append(el('h2', '', name), el('div', 'meta', `${version(latest)} · ${date(when(latest))}`));
     if (latest.body && latest.body.trim()) card.append(el('p', 'notes', latest.body.trim()));
-    card.append(...latest.assets.map(fileRow));
+    card.append(...latest.assets.map(a => fileRow(a, latest, true)));
     if (older.length) {
       const d = el('details');
       d.append(el('summary', '', `이전 버전 ${older.length}개`));
       older.forEach(r => {
         const o = el('div', 'old');
-        o.append(el('div', 'meta', `${version(r)} · ${date(when(r))}`), ...r.assets.map(fileRow));
+        o.append(el('div', 'meta', `${version(r)} · ${date(when(r))}`), ...r.assets.map(a => fileRow(a, r, false)));
         d.append(o);
       });
       card.append(d);
     }
     return card;
   }));
+  if (app) refreshButtons();
   $('q').hidden = apps.size < 2;
   filter();
 }

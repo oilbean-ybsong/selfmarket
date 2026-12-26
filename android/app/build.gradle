@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// 서명 키는 공개 저장소에 올리지 않습니다. -Psigning=파일경로 로 넘겨 주세요.
+def signing = new Properties()
+if (project.hasProperty('signing')) file(project.property('signing')).withInputStream { signing.load(it) }
+
+android {
+    namespace 'io.github.oilbeanybsong.selfmarket'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'io.github.oilbeanybsong.selfmarket'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0.0'
+        buildConfigField 'String', 'HOME', '"https://oilbean-ybsong.github.io/selfmarket/"'
+        buildConfigField 'String', 'FILES', '"https://github.com/oilbean-ybsong/selfmarket/releases/download/"'
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (!signing.isEmpty()) release {
+            storeFile file(signing.storeFile)
+            storePassword signing.storePassword
+            keyAlias signing.keyAlias
+            keyPassword signing.keyPassword
+        }
+    }
+    buildTypes {
+        // 'adb reverse tcp:8000 tcp:8000'으로 이은 PC의 시험 서버에 연결합니다.
+        debug {
+            buildConfigField 'String', 'HOME', '"http://127.0.0.1:8000/"'
+            buildConfigField 'String', 'FILES', '"http://127.0.0.1:8000/"'
+        }
+        release { if (!signing.isEmpty()) signingConfig signingConfigs.release }
+    }
+}

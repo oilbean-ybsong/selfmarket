@@ -121,7 +121,8 @@ async function load() {
 
 async function copy(b, url) {
   try {
-    await navigator.clipboard.writeText(url);
+    if (window.SelfMarketApp) window.SelfMarketApp.copy(url);
+    else await navigator.clipboard.writeText(url);
     b.textContent = '복사됨';
     setTimeout(() => b.textContent = '링크 복사', 1800);
   } catch { prompt('이 링크를 복사하세요', url); }
