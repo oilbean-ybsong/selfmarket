@@ -59,7 +59,7 @@ main,footer{max-width:960px;margin:auto;padding:20px}
 .ver{padding:16px 0;border-bottom:1px solid var(--line)}.ver b{font-weight:500}
 #guide{position:fixed;inset:auto 16px 24px;z-index:3;max-width:480px;margin:auto;background:var(--tint);color:var(--ontint);border-radius:20px;padding:18px 20px;box-shadow:0 6px 28px rgb(0 0 0/.3)}#guide b{display:block;font-size:17px;font-weight:500;margin-bottom:4px}
 #notify{display:flex;margin-bottom:16px}
-#checkRow{display:flex;align-items:center;gap:10px;margin-bottom:16px;color:var(--ink)}#checkRow input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--main)}
+#guide .row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 footer{padding-bottom:40px;font-size:14px;color:var(--sub)}footer a{color:inherit}
 @media(max-width:600px){
   .bar{padding:8px 16px;gap:12px}.brand span{display:none}
@@ -89,8 +89,8 @@ footer{padding-bottom:40px;font-size:14px;color:var(--sub)}footer a{color:inheri
   </section>
   <section id="v-app" hidden></section>
 </main>
-<div id="guide" role="status" hidden><b>보안 설정을 먼저 열게요</b>'보안 위험 자동 차단'을 끄고 뒤로 가기로 돌아오면 설치가 이어져요. 이미 꺼져 있으면 그냥 돌아오세요.</div>
-<footer><label id="checkRow" hidden><input id="check" type="checkbox" checked> 설치 전에 '보안 위험 자동 차단' 설정 열기</label><button class="b" id="notify" type="button" hidden>업데이트 알림 켜기</button><a href="admin.html">관리자</a><span id="appver"></span></footer>
+<div id="guide" role="status" hidden><b>차단 안내가 떴나요?</b>설정에서 '보안 위험 자동 차단'을 끄고 뒤로 가기로 돌아오면 설치가 이어져요. 설치한 뒤에는 다시 켜는 게 안전해요.<div class="row"><button class="b" id="guideClose" type="button">닫기</button><button class="b p" id="guideOpen" type="button">설정 열기</button></div></div>
+<footer><button class="b" id="notify" type="button" hidden>업데이트 알림 켜기</button><a href="admin.html">관리자</a><span id="appver"></span></footer>
 <script>
 // 저장소 주소는 GitHub Pages 주소(사용자.github.io/저장소)에서 자동으로 알아냅니다.
 const owner = location.hostname.split('.')[0];
@@ -154,10 +154,10 @@ function refreshButtons() {
     x.button.textContent = text;
     x.pkg = pkg;
     x.note.textContent = s.message || '';
-    if (s.message && s.blocked && app.openBlocker) {
+    if (s.message && s.blocked) {
       const open = el('button', 'b menu', '차단 끄는 메뉴 열기');
       open.type = 'button';
-      open.onclick = () => app.openBlocker();
+      open.onclick = () => openBlocker(s);
       x.note.append(open);
     }
   });
@@ -177,13 +177,14 @@ function installButton(asset, release, latest) {
     if (x.pkg) {
       if (!app.open(x.pkg)) s.message = '이 앱은 열 수 있는 화면이 없어요.';
     } else {
-      const install = () => {
+      s.install = () => {
         s.working = '준비 중';
+        s.message = '';
         app.install(title(release), release.tag_name, url, sha256);
         refreshButtons();
       };
-      if (needsBlockerCheck()) checkBlockerFirst(s, install);
-      else install();
+      hideGuide();
+      s.install();
     }
     refreshButtons();
   };
@@ -201,61 +202,52 @@ window.onSelfMarketInstall = (url, state, progress, message) => {
   const s = states.get(url);
   if (!s) return;
   s.working = state === 'downloading' ? (progress < 0 ? '받는 중' : `${progress}%`) : state === 'installing' ? '설치 중' : '';
-  if (state === 'done') installedAt = Date.now();
-  if (state === 'cancelled') installedAt = 0;
-  // 차단된 설치가 '취소'로만 전달되기도 해서, 차단 기능이 있는 휴대폰이면 메뉴도 함께 안내합니다.
-  s.blocked = !!message && state !== 'downloading' && !!app.hasBlocker && app.hasBlocker();
-  s.message = message + (s.blocked ? ' ' + BLOCK_HELP : '');
+  s.message = message;
+  // 저장 공간 부족처럼 이유가 분명한 실패에는 보안 설정을 안내하지 않습니다.
+  s.blocked = hasBlocker && (state === 'cancelled' || /보안 설정|설치하지 못했어요/.test(message));
+  if (s.blocked) showGuide(s);
+  else if (guided === s) hideGuide();
   refreshButtons();
 };
 let loadedAt = 0;
-// 삼성 '보안 위험 자동 차단'처럼 설치 확인 창이 막히면 안드로이드가 결과를 알려주지 않습니다.
-// 앱으로 돌아온 뒤에도 소식이 없으면 버튼을 되돌립니다. 늦게라도 설치되면 '열기'로 바뀝니다.
+
 /* 삼성 '보안 위험 자동 차단' */
-// 차단이 켜져 있는지는 삼성이 앱에 알려주지 않습니다. 그래서 설치하기 전에 설정 화면을 먼저 열고,
-// 앱으로 돌아오면 설치를 이어갑니다. 방금 설치에 성공했다면 꺼져 있는 것이므로 10분 동안은 바로 설치합니다.
-const CHECK_KEY = 'skip-blocker-check';
-let installedAt = 0;
-let afterBlocker = null;
+// 차단이 켜져 있는지는 삼성이 앱에 알려주지 않습니다. 그래서 먼저 설치해 보고, 설치되지 않았을 때만
+// 설정 화면을 안내합니다. 차단과 직접 취소가 똑같이 '취소'로 전달되어 설정은 사용자가 눌러서 엽니다.
 const hasBlocker = !!app && !!app.openBlocker && app.hasBlocker();
-const needsBlockerCheck = () => hasBlocker && $('check').checked && Date.now() - installedAt > 600e3;
-function checkBlockerFirst(s, install) {
-  // 다른 앱의 설정을 기다리던 중이면 그 앱은 처음 상태로 되돌립니다.
-  if (afterBlocker) afterBlocker.s.working = '';
-  afterBlocker = { s, install, opened: false };
-  const mine = afterBlocker;
-  s.working = '설정 확인';
+let guided = null; // 안내 창이 가리키는 설치
+let afterBlocker = null; // 설정에서 돌아오면 이어갈 설치
+function showGuide(s) {
+  guided = s;
   $('guide').hidden = false;
-  setTimeout(() => {
-    if (afterBlocker !== mine) return;
-    mine.opened = true;
-    app.openBlocker();
-  }, 2000);
 }
-function continueInstall() {
-  if (!afterBlocker || !afterBlocker.opened) return;
-  const { install } = afterBlocker;
-  afterBlocker = null;
+function hideGuide() {
+  guided = null;
   $('guide').hidden = true;
-  install();
 }
-if (hasBlocker) {
-  $('checkRow').hidden = false;
-  try { $('check').checked = !localStorage.getItem(CHECK_KEY); } catch {}
-  $('check').onchange = () => {
-    try { $('check').checked ? localStorage.removeItem(CHECK_KEY) : localStorage.setItem(CHECK_KEY, '1'); } catch {}
-  };
+function openBlocker(s) {
+  afterBlocker = s;
+  hideGuide();
+  app.openBlocker();
+}
+$('guideOpen').onclick = () => openBlocker(guided);
+$('guideClose').onclick = hideGuide;
+function continueInstall() {
+  const s = afterBlocker;
+  afterBlocker = null;
+  if (s && s.install && !s.working) s.install();
 }
 
-const BLOCK_HELP = "차단 안내가 떴다면 '보안 위험 자동 차단'을 끄고 다시 눌러 주세요. 설치한 뒤에는 다시 켜는 게 안전해요.";
+// 설치 확인 창이 막히면 안드로이드가 결과를 알려주지 않기도 합니다.
+// 앱으로 돌아온 뒤에도 소식이 없으면 버튼을 되돌립니다. 늦게라도 설치되면 '열기'로 바뀝니다.
 function releaseStuck() {
   const stuck = [...states.values()].filter(s => s.working === '설치 중');
   if (stuck.length) setTimeout(() => {
     stuck.filter(s => s.working === '설치 중').forEach(s => {
       s.working = '';
-      s.blocked = true;
-      installedAt = 0;
-      s.message = '아직 설치되지 않았어요. ' + BLOCK_HELP;
+      s.message = '아직 설치되지 않았어요.';
+      s.blocked = hasBlocker;
+      if (s.blocked) showGuide(s);
     });
     refreshButtons();
   }, 8000);
