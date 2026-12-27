@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>앙스마켓 관리자</title>
-<link rel="stylesheet" href="admin.css?v=3">
+<link rel="stylesheet" href="admin.css?v=4">
 </head>
 <body>
 <svg hidden>
@@ -72,6 +72,7 @@
             <label>버전<input id="ver" maxlength="40" placeholder="1.0.0" required autocomplete="off"></label>
           </div>
           <datalist id="names"></datalist>
+          <div class="pickIcon"><span id="upIcon"></span><button class="b" id="upIconPick" type="button">아이콘 고르기 (선택)</button></div>
           <label>새로운 기능 (선택)<textarea id="notes" rows="4" placeholder="이번 버전에서 바뀐 점"></textarea></label>
           <label class="check"><input id="replace" type="checkbox" checked>게시되면 이 앱의 이전 버전을 파일까지 삭제</label>
           <button class="b p">올리기</button>
@@ -100,7 +101,8 @@
     <div class="row"><button class="b" type="button" data-close>취소</button><button class="b d">삭제</button></div>
   </form>
 </dialog>
+<input id="iconFile" type="file" accept="image/*" hidden>
 <div id="snack" role="status" hidden></div>
-<script src="admin.js?v=5"></script>
+<script src="admin.js?v=6"></script>
 </body>
 </html>

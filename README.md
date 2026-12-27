@@ -16,6 +16,7 @@
 ## 구조
 
 - `index.html`: 다운로드 화면. 릴리스 목록을 GitHub API로 읽습니다.
+- `icons.json`, `icons/`: 앱 아이콘. 관리자 화면에서 넣으면 `main`에 바로 커밋됩니다.
 - `admin.html`, `admin.css`, `admin.js`: 관리자 화면.
 - `.github/workflows/publish.yml`: 브라우저에서는 릴리스 파일을 직접 올리기 어려워, 관리자 화면이 임시 브랜치에 나눠 올린 파일을 합쳐 릴리스로 게시합니다.
 

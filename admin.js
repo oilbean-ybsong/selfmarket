@@ -119,6 +119,7 @@ function draw() {
     else b.removeAttribute('aria-current');
   });
   if (view.page === 'app') drawApp(view.name);
+  if (view.page === 'upload') drawUpIcon();
 }
 function go(page, name) {
   if (page !== view.page || name !== view.name) history.pushState({ page, name }, '');
@@ -147,6 +148,7 @@ async function load() {
       all.push(...part);
       if (part.length < 100) break;
     }
+    icons = await readIcons().catch(() => icons); // 아이콘을 못 읽어도 목록은 보여줍니다.
     releases = all.filter(r => !r.draft).sort((a, b) => when(b).localeCompare(when(a)));
     render();
   } catch (err) {
@@ -178,13 +180,136 @@ function appsByName() {
   return m;
 }
 
+// icons.json에는 "앱 이름 → 그림 파일"이 들어 있습니다. 그림이 없거나 못 불러오면 이름의 첫 글자를 보여줍니다.
+let icons = {};
 function icon(name) {
   let n = 0;
   for (const c of name) n = (n * 7 + c.codePointAt(0)) % 1009;
   const e = el('span', `icon c${n % 6}`, [...name][0].toUpperCase());
   e.setAttribute('aria-hidden', 'true');
+  if (Object.hasOwn(icons, name)) {
+    const img = el('img');
+    img.alt = '';
+    img.onerror = () => img.remove();
+    img.src = iconData.get(name) || icons[name];
+    e.append(img);
+  }
   return e;
 }
+
+/* 앱 아이콘 */
+const BRANCH = 'main'; // GitHub Pages가 보여주는 브랜치
+const iconData = new Map(); // 방금 넣은 그림. 홈페이지에 반영되기까지 1분쯤 걸려 그동안 대신 보여줍니다.
+let newIcon = null; // 업로드 화면에서 고른 그림
+
+// 최신 icons.json을 읽어 change로 고친 뒤, 그림 파일과 함께 커밋 하나로 저장합니다.
+async function saveIcons(message, change) {
+  for (let left = 2; ; left--) {
+    const { object: { sha: parent } } = await api('GET', `/git/ref/heads/${BRANCH}`);
+    const { tree: { sha: base } } = await api('GET', `/git/commits/${parent}`);
+    const next = await readIcons();
+    const files = await change(next);
+    const text = JSON.stringify(next, null, 1) + '\n';
+    const { sha: tree } = await api('POST', '/git/trees', { base_tree: base, tree: [...files, { path: 'icons.json', mode: '100644', type: 'blob', content: text }] });
+    const commit = await api('POST', '/git/commits', { message, tree, parents: [parent] });
+    try {
+      await api('PATCH', `/git/refs/heads/${BRANCH}`, { sha: commit.sha });
+      icons = next;
+      return;
+    } catch (err) {
+      if (err.status !== 422 || !left) throw err; // 그사이 다른 변경이 있었으면 다시 읽고 저장합니다.
+    }
+  }
+}
+async function readIcons() {
+  try {
+    const { content } = await api('GET', `/contents/icons.json?ref=${BRANCH}`);
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(content.replace(/\s/g, '')), c => c.charCodeAt(0))));
+  } catch (err) {
+    if (err.status === 404) return {};
+    throw err;
+  }
+}
+const removed = path => ({ path, mode: '100644', type: 'blob', sha: null });
+async function setIcon(name, dataUrl) {
+  const { sha } = await api('POST', '/git/blobs', { content: dataUrl.split(',')[1], encoding: 'base64' });
+  // 그림이 바뀌면 파일 이름도 바뀌어, 저장해 둔 옛 그림이 보이지 않습니다.
+  const path = `icons/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.png`;
+  iconData.set(name, dataUrl);
+  try {
+    await saveIcons(`아이콘: ${name}`, async map => {
+      const old = map[name];
+      map[name] = path;
+      return [{ path, mode: '100644', type: 'blob', sha }, ...(old ? [removed(old)] : [])];
+    });
+  } catch (err) {
+    iconData.delete(name);
+    throw err;
+  }
+}
+async function removeIcon(name) {
+  await saveIcons(`아이콘 삭제: ${name}`, async map => {
+    const old = map[name];
+    delete map[name];
+    return old ? [removed(old)] : [];
+  });
+  iconData.delete(name);
+}
+
+// 가운데를 정사각형으로 잘라 256px PNG로 바꿉니다.
+async function readIcon(file) {
+  const img = new Image();
+  img.src = await new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+  await img.decode();
+  const canvas = el('canvas'), side = Math.min(img.naturalWidth, img.naturalHeight);
+  canvas.width = canvas.height = 256;
+  const g = canvas.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+  return canvas.toDataURL('image/png');
+}
+let onIcon;
+function pickIcon(work) {
+  onIcon = work;
+  $('iconFile').value = '';
+  $('iconFile').click();
+}
+$('iconFile').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  let data;
+  try { data = await readIcon(file); } catch { return snack('그림을 읽지 못했어요. PNG나 JPG 파일을 골라 주세요.'); }
+  onIcon(data);
+};
+async function changeIcon(b, work, done) {
+  b.disabled = true;
+  try {
+    await work();
+    snack(done);
+    render();
+  } catch (err) {
+    snack(err.message);
+  } finally {
+    b.disabled = false;
+  }
+}
+function drawUpIcon() {
+  const name = $('name').value.trim(), e = icon(name || '?');
+  if (newIcon) {
+    const img = el('img');
+    img.alt = '';
+    img.src = newIcon;
+    e.replaceChildren(img);
+  }
+  $('upIcon').replaceChildren(e);
+}
+$('upIconPick').onclick = () => pickIcon(data => { newIcon = data; drawUpIcon(); });
+$('name').oninput = drawUpIcon;
 
 function render() {
   const apps = appsByName();
@@ -229,7 +354,11 @@ function drawApp(name) {
     if (!busy) $('name').value = name;
     go('upload');
     $('ver').focus();
-  }), button('이름 바꾸기', '', () => openRename(name, versions)));
+  }), button(Object.hasOwn(icons, name) ? '아이콘 바꾸기' : '아이콘 넣기', '', e => {
+    const b = e.currentTarget;
+    pickIcon(data => changeIcon(b, () => setIcon(name, data), '아이콘을 넣었어요. 다운로드 화면에는 1분쯤 뒤에 나타나요.'));
+  }), ...(Object.hasOwn(icons, name) ? [button('아이콘 빼기', '', e => changeIcon(e.currentTarget, () => removeIcon(name), '아이콘을 뺐어요.'))] : []),
+  button('이름 바꾸기', '', () => openRename(name, versions)));
 
   const history = el('section');
   history.append(el('h2', '', '버전 기록'), ...versions.map((r, i) => versionRow(r, i === 0)));
@@ -283,6 +412,11 @@ function openRename(name, versions) {
     if (appsByName().has(to)) throw new Error('같은 이름의 앱이 이미 있어요.');
     // 한 앱으로 계속 묶이도록 모든 버전의 이름을 함께 바꿉니다.
     for (const r of versions) await api('PATCH', `/releases/${r.id}`, { name: to });
+    if (Object.hasOwn(icons, name)) {
+      await saveIcons(`아이콘 이름 바꾸기: ${to}`, async map => { map[to] = map[name]; delete map[name]; return []; });
+      if (iconData.has(name)) iconData.set(to, iconData.get(name));
+      iconData.delete(name);
+    }
     view = { page: 'app', name: to };
     history.replaceState(view, '');
     snack('이름을 바꿨어요.');
@@ -437,13 +571,16 @@ $('upForm').onsubmit = async e => {
   say('준비하는 중…');
   try {
     await upload(name, ver, $('notes').value.trim(), [...picked], $('replace').checked);
+    let iconError = '';
+    if (newIcon) await setIcon(name, newIcon).catch(err => { iconError = ` 아이콘은 넣지 못했어요: ${err.message}`; });
+    newIcon = null;
     picked = [];
     drawPicked();
     $('upForm').reset();
     say('');
     await load();
     if (view.page === 'upload') go('app', name);
-    snack(`${name} ${ver} 버전을 올렸어요. 다운로드 화면에도 나타나요.`);
+    snack(`${name} ${ver} 버전을 올렸어요. 다운로드 화면에도 나타나요.${iconError}`);
   } catch (err) {
     say(err.message, true);
   } finally {
@@ -472,7 +609,7 @@ async function checkFresh() {
     if (!res.ok) return;
     const now = (await res.text()).match(/admin\.js\?v=\d+/)?.[0];
     if (!now || document.querySelector(`script[src="${now}"]`)) return;
-    const writing = busy || picked.length || $('name').value || $('ver').value || $('notes').value || document.querySelector('dialog[open]');
+    const writing = busy || newIcon || picked.length || $('name').value || $('ver').value || $('notes').value || document.querySelector('dialog[open]');
     if (writing || sessionStorage.getItem(FRESH_KEY) === now) return snack('관리자 화면이 새로 바뀌었어요. 새로고침해 주세요.');
     sessionStorage.setItem(FRESH_KEY, now); // 새 화면을 못 받아도 끝없이 새로고침하지 않게 합니다.
     location.reload();

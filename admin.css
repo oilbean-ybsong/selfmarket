@@ -51,11 +51,13 @@ a.round{grid-column:4}
 .back{width:44px;height:44px;min-height:0;padding:0;border:0;border-radius:50%;color:var(--ink);margin:0 0 8px -10px}
 .hero{display:flex;align-items:center;gap:22px}
 .hero .icon{width:96px;height:96px;font-size:42px}
+.icon{position:relative;overflow:hidden}.icon img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pickIcon{display:flex;align-items:center;gap:16px;margin:4px 0 16px}.pickIcon .icon{width:56px;height:56px}
 .stats{display:flex;margin:26px 0;overflow-x:auto}
 .stats div{flex:1 0 auto;min-width:92px;text-align:center;padding:0 16px;display:flex;flex-direction:column-reverse}
 .stats div+div{border-left:1px solid var(--line)}
 .stats dt{font-size:12px;color:var(--sub)}.stats dd{margin:0;font-weight:500}
-.actions{display:flex;gap:10px;margin-bottom:34px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:34px}
 .actions .p{min-width:220px}
 .ver{padding:18px 0;border-bottom:1px solid var(--line)}
 .vh,.file{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 14px}
@@ -106,7 +108,7 @@ dialog h2{margin-bottom:16px}dialog::backdrop{background:rgb(0 0 0/.5)}
   .side button,.side button:hover,.side button[aria-current]{background:none}
   .ico{width:60px;height:32px;border-radius:16px}.side [aria-current] .ico{background:var(--tint)}.side button[aria-current]{color:var(--ink)}
   .icon{width:56px;height:56px;font-size:25px}.hero .icon{width:76px;height:76px;font-size:34px}.hero{gap:16px}
-  .item{gap:14px}.actions .p{flex:1;min-width:0}
+  .item{gap:14px}.actions .p{flex:1 0 100%}
   .stats{margin:22px -16px}
   .stats div{padding:0 12px;min-width:84px}
   .links{margin-left:-12px}
