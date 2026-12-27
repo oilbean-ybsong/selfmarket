@@ -464,6 +464,23 @@ if (fill.has('name')) {
   history.replaceState(view, '', location.pathname);
 }
 
+// 열어 둔 화면이나 브라우저에 저장된 화면이 옛것이면 새 화면으로 바꿉니다. 쓰던 내용이 있으면 건드리지 않습니다.
+const FRESH_KEY = 'selfmarket-admin-fresh';
+async function checkFresh() {
+  try {
+    const res = await fetch(location.pathname, { cache: 'no-store' });
+    if (!res.ok) return;
+    const now = (await res.text()).match(/admin\.js\?v=\d+/)?.[0];
+    if (!now || document.querySelector(`script[src="${now}"]`)) return;
+    const writing = busy || picked.length || $('name').value || $('ver').value || $('notes').value || document.querySelector('dialog[open]');
+    if (writing || sessionStorage.getItem(FRESH_KEY) === now) return snack('관리자 화면이 새로 바뀌었어요. 새로고침해 주세요.');
+    sessionStorage.setItem(FRESH_KEY, now); // 새 화면을 못 받아도 끝없이 새로고침하지 않게 합니다.
+    location.reload();
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkFresh(); });
+checkFresh();
+
 show(!!token);
 if (token) {
   draw();
