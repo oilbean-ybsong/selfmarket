@@ -83,7 +83,7 @@ function logout(message = '') {
   sessionStorage.removeItem(KEY);
   token = '';
   releases = [];
-  view = { page: 'list' };
+  if (!message) view = { page: 'list' };
   render();
   $('loginErr').textContent = message;
   show(false);
@@ -156,11 +156,19 @@ async function load() {
   }
 }
 
+// 버전이 바뀌어도 그대로인 앱별 링크입니다. 열면 다운로드 화면이 그때의 최신 파일을 내려받습니다.
+// 한 앱에 파일이 여러 개면 확장자로 구분합니다.
+const ext = a => a.name.split('.').pop().toLowerCase();
+function appLink(name, asset, assets) {
+  const url = new URL('./', location.href);
+  url.search = `app=${encodeURIComponent(name)}` + (assets.length > 1 ? `&file=${encodeURIComponent(ext(asset))}` : '');
+  return url.href;
+}
 async function copy(url) {
   try {
     if (window.SelfMarketApp) window.SelfMarketApp.copy(url);
     else await navigator.clipboard.writeText(url);
-    snack('다운로드 링크를 복사했어요.');
+    snack('링크를 복사했어요. 항상 최신 버전을 내려받는 링크예요.');
   } catch { prompt('이 링크를 복사하세요', url); }
 }
 
@@ -240,7 +248,8 @@ function versionRow(r, latest) {
   r.assets.forEach(a => {
     const file = el('div', 'file'), text = el('div', 'text');
     text.append(el('div', '', a.label || a.name), el('div', 'sub', size(a.size)));
-    file.append(text, button('링크 복사', '', () => copy(a.browser_download_url)));
+    file.append(text);
+    if (latest) file.append(button('링크 복사', '', () => copy(appLink(title(r), a, r.assets))));
     row.append(file);
   });
   return row;
@@ -361,13 +370,13 @@ function say(text, bad = false) {
   $('upMsg').classList.toggle('bad', bad);
 }
 
-async function upload(name, ver, notes, files) {
+async function upload(name, ver, notes, files, replace) {
   const tag = `${slug(name)}-${slug(ver)}`;
   if (await exists(`/git/ref/tags/${encodeURIComponent(tag)}`)) throw new Error('이미 올린 버전이에요. 버전을 바꾸거나 기존 버전을 먼저 삭제해 주세요.');
 
   const total = files.reduce((n, f) => n + f.size, 0);
   const names = safeNames(files, ver);
-  const tree = [], manifest = { tag, title: name, notes, files: [] };
+  const tree = [], manifest = { tag, title: name, notes, replace, files: [] };
   let done = 0;
   for (const [i, f] of files.entries()) {
     const parts = Math.ceil(f.size / CHUNK);
@@ -427,7 +436,7 @@ $('upForm').onsubmit = async e => {
   $('bar').value = 0;
   say('준비하는 중…');
   try {
-    await upload(name, ver, $('notes').value.trim(), [...picked]);
+    await upload(name, ver, $('notes').value.trim(), [...picked], $('replace').checked);
     picked = [];
     drawPicked();
     $('upForm').reset();
@@ -445,5 +454,18 @@ $('upForm').onsubmit = async e => {
 };
 addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
 
+// admin.html?name=앱이름&ver=1.0&notes=바뀐점 으로 열면 업로드 화면을 채워 둡니다. 올리는 것은 사람이 직접 합니다.
+const fill = new URLSearchParams(location.search);
+if (fill.has('name')) {
+  $('name').value = fill.get('name').slice(0, 80);
+  $('ver').value = (fill.get('ver') || '').slice(0, 40);
+  $('notes').value = fill.get('notes') || '';
+  view = { page: 'upload' };
+  history.replaceState(view, '', location.pathname);
+}
+
 show(!!token);
-if (token) load();
+if (token) {
+  draw();
+  load();
+}

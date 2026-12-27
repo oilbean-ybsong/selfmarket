@@ -90,19 +90,22 @@ final class Installer {
     }
 
     /** 인터넷에 있는 apk의 정보를 읽습니다. 파일 내용(sha256)이 같으면 기억해 둔 값을 씁니다. */
-    static void inspect(Context context, String url, long size, String sha256) {
-        SharedPreferences cache = context.getApplicationContext().getSharedPreferences("apks", Context.MODE_PRIVATE);
+    static JSONObject info(Context c, String url, long size, String sha256) throws IOException, JSONException {
+        SharedPreferences cache = c.getApplicationContext().getSharedPreferences("apks", Context.MODE_PRIVATE);
+        String saved = sha256.isEmpty() ? null : cache.getString(sha256, null);
+        if (saved != null) return new JSONObject(saved);
+        ApkInfo a = ApkInfo.read(url, size);
+        JSONObject info = new JSONObject().put("pkg", a.pkg).put("code", a.code).put("name", a.name);
+        if (!sha256.isEmpty()) cache.edit().putString(sha256, info.toString()).apply();
+        return info;
+    }
+
+    /** info를 따로 읽어 화면에 알립니다. */
+    static void inspect(Context c, String url, long size, String sha256) {
         READ.execute(() -> {
             JSONObject info = null;
             try {
-                String saved = sha256.isEmpty() ? null : cache.getString(sha256, null);
-                if (saved != null) {
-                    info = new JSONObject(saved);
-                } else {
-                    ApkInfo a = ApkInfo.read(url, size);
-                    info = new JSONObject().put("pkg", a.pkg).put("code", a.code).put("name", a.name);
-                    if (!sha256.isEmpty()) cache.edit().putString(sha256, info.toString()).apply();
-                }
+                info = info(c, url, size, sha256);
             } catch (IOException | JSONException ignored) {
             }
             Listener l = listener;

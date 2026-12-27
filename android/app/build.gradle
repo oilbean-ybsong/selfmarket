@@ -11,11 +11,12 @@ android {
         applicationId 'io.github.oilbeanybsong.selfmarket'
         minSdk 26
         targetSdk 36
-        versionCode 5
-        versionName '1.4.0'
+        versionCode 6
+        versionName '1.5.0'
         // 관리자 번호 확인값입니다. 계산 방법은 AdminGate.check를 보세요.
         buildConfigField 'int', 'ADMIN_CHECK', '5614'
         buildConfigField 'String', 'HOME', '"https://oilbean-ybsong.github.io/selfmarket/"'
+        buildConfigField 'String', 'API', '"https://api.github.com/repos/oilbean-ybsong/selfmarket/releases"'
         buildConfigField 'String', 'FILES', '"https://github.com/oilbean-ybsong/selfmarket/releases/download/"'
     }
     buildFeatures { buildConfig true }
@@ -35,6 +36,7 @@ android {
         // 'adb reverse tcp:8000 tcp:8000'으로 이은 PC의 시험 서버에 연결합니다.
         debug {
             buildConfigField 'String', 'HOME', '"http://127.0.0.1:8000/"'
+            buildConfigField 'String', 'API', '"http://127.0.0.1:8000/releases.json"'
             buildConfigField 'String', 'FILES', '"http://127.0.0.1:8000/"'
         }
         release { if (!signing.isEmpty()) signingConfig signingConfigs.release }

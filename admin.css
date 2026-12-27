@@ -84,7 +84,7 @@ progress{width:100%;max-width:640px;height:6px;margin-top:20px;accent-color:var(
 
 .login{max-width:440px;margin:9vh auto;padding:36px;border:1px solid var(--line);border-radius:28px}
 .login h1{margin:14px 0 8px}.login form{margin-top:26px}
-.login label.check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:18px;height:18px;margin:0;accent-color:var(--main)}
+label.check{display:flex;gap:10px;align-items:center;font-weight:400}.check input{width:18px;height:18px;margin:0;accent-color:var(--main)}
 .wide{width:100%;min-height:48px;border-radius:24px}
 .login details{margin-top:24px;font-size:14px}summary{cursor:pointer;color:var(--main);font-weight:500}
 .login ol{padding-left:20px;margin-bottom:0}.login li{margin:8px 0}

@@ -58,6 +58,7 @@ main,footer{max-width:960px;margin:auto;padding:20px}
 .file .b:not(.p){background:var(--bg)}
 .ver{padding:16px 0;border-bottom:1px solid var(--line)}.ver b{font-weight:500}
 #guide{position:fixed;inset:auto 16px 24px;z-index:3;max-width:480px;margin:auto;background:var(--tint);color:var(--ontint);border-radius:20px;padding:18px 20px;box-shadow:0 6px 28px rgb(0 0 0/.3)}#guide b{display:block;font-size:17px;font-weight:500;margin-bottom:4px}
+#notify{display:flex;margin-bottom:16px}
 #checkRow{display:flex;align-items:center;gap:10px;margin-bottom:16px;color:var(--ink)}#checkRow input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--main)}
 footer{padding-bottom:40px;font-size:14px;color:var(--sub)}footer a{color:inherit}
 @media(max-width:600px){
@@ -89,7 +90,7 @@ footer{padding-bottom:40px;font-size:14px;color:var(--sub)}footer a{color:inheri
   <section id="v-app" hidden></section>
 </main>
 <div id="guide" role="status" hidden><b>보안 설정을 먼저 열게요</b>'보안 위험 자동 차단'을 끄고 뒤로 가기로 돌아오면 설치가 이어져요. 이미 꺼져 있으면 그냥 돌아오세요.</div>
-<footer><label id="checkRow" hidden><input id="check" type="checkbox" checked> 설치 전에 '보안 위험 자동 차단' 설정 열기</label><a href="admin.html">관리자</a><span id="appver"></span></footer>
+<footer><label id="checkRow" hidden><input id="check" type="checkbox" checked> 설치 전에 '보안 위험 자동 차단' 설정 열기</label><button class="b" id="notify" type="button" hidden>업데이트 알림 켜기</button><a href="admin.html">관리자</a><span id="appver"></span></footer>
 <script>
 // 저장소 주소는 GitHub Pages 주소(사용자.github.io/저장소)에서 자동으로 알아냅니다.
 const owner = location.hostname.split('.')[0];
@@ -259,7 +260,13 @@ function releaseStuck() {
     refreshButtons();
   }, 8000);
 }
+function showNotifyButton() {
+  $('notify').hidden = !app || !app.notificationsOn || app.notificationsOn();
+}
+$('notify').onclick = () => app.openNotificationSettings();
+showNotifyButton();
 window.onSelfMarketResume = () => {
+  showNotifyButton();
   continueInstall();
   releaseStuck();
   const away = Date.now() - loadedAt;
@@ -293,6 +300,14 @@ function icon(name) {
   const e = el('span', `icon c${n % 6}`, [...name][0].toUpperCase());
   e.setAttribute('aria-hidden', 'true');
   return e;
+}
+// 버전이 바뀌어도 그대로인 앱별 링크입니다. 열면 다운로드 화면이 그때의 최신 파일을 내려받습니다.
+// 한 앱에 파일이 여러 개면 확장자로 구분합니다.
+const ext = a => a.name.split('.').pop().toLowerCase();
+function appLink(name, asset, assets) {
+  const url = new URL('./', location.href);
+  url.search = `app=${encodeURIComponent(name)}` + (assets.length > 1 ? `&file=${encodeURIComponent(ext(asset))}` : '');
+  return url.href;
 }
 function downloadLink(asset) {
   const a = el('a', 'b p', '다운로드');
@@ -345,15 +360,18 @@ function drawList() {
 function fileRow(asset, release, latest) {
   const row = el('div', 'file'), text = el('div', 'text'), btns = el('div', 'btns');
   text.append(el('div', '', asset.label || asset.name), el('div', 'sub', [kind(asset.name), size(asset.size)].filter(Boolean).join(' · ')));
-  const link = el('button', 'b', '링크 복사');
-  link.type = 'button';
-  link.onclick = () => copy(link, asset.browser_download_url);
+  if (latest) {
+    const link = el('button', 'b', '링크 복사');
+    link.type = 'button';
+    link.onclick = () => copy(link, appLink(title(release), asset, release.assets));
+    btns.append(link);
+  }
   if (app && isApk(asset)) {
     const x = installButton(asset, release, latest);
-    btns.append(link, x.button);
+    btns.append(x.button);
     row.append(text, btns, x.note);
   } else {
-    btns.append(link, downloadLink(asset));
+    btns.append(downloadLink(asset));
     row.append(text, btns);
   }
   return row;
@@ -376,7 +394,7 @@ function drawApp(name, [latest, ...older]) {
     d.append(el('dt', '', k), el('dd', '', v));
     stats.append(d);
   });
-  const parts = [back, hero, stats, ...latest.assets.map(a => fileRow(a, latest, true))];
+  const parts = [back, hero, stats, ...(started === name ? [el('p', 'state', '다운로드를 시작했어요. 시작되지 않으면 아래 버튼을 눌러 주세요.')] : []), ...latest.assets.map(a => fileRow(a, latest, true))];
   if (latest.body && latest.body.trim()) {
     const s = el('section', 'sec');
     s.append(el('h2', '', '새로운 기능'), el('p', 'notes', latest.body.trim()));
@@ -431,6 +449,7 @@ async function load() {
     try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {}
     loadedAt = Date.now();
     render(all);
+    openLink();
   } catch {
     // GitHub 조회 한도(시간당 60회)에 걸리거나 연결이 끊기면 마지막 목록을 보여줍니다.
     let saved;
@@ -440,6 +459,25 @@ async function load() {
     again.onclick = load;
     $('msg').replaceChildren('목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.', el('br'), again);
   }
+}
+/* 앱별 링크(?app=이름&file=확장자)로 열었을 때 */
+const query = new URLSearchParams(location.search);
+let linked = query.get('app'), started = null;
+function openLink() {
+  if (linked === null) return;
+  const name = linked, latest = (apps.get(name) || [])[0];
+  linked = null;
+  if (!latest || app) return;
+  // 같은 종류의 파일이 여러 개이거나 없으면 화면에서 직접 고르게 둡니다.
+  const files = query.has('file') ? latest.assets.filter(a => ext(a) === query.get('file')) : [mainAsset(latest.assets)];
+  if (files.length !== 1) return;
+  started = name;
+  draw();
+  location.href = files[0].browser_download_url;
+}
+if (linked !== null) {
+  // 새로고침할 때마다 다시 내려받지 않게 주소를 정리합니다.
+  history.replaceState({ name: linked }, '', location.pathname);
 }
 view = history.state && history.state.name || null;
 load();

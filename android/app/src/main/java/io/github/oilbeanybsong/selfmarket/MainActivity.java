@@ -1,12 +1,15 @@
 package io.github.oilbeanybsong.selfmarket;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -34,7 +37,7 @@ import java.util.Set;
 /** 앙스마켓 웹 화면을 보여주고, 웹 화면의 설치 버튼을 안드로이드 설치 기능과 이어 줍니다. */
 public class MainActivity extends Activity implements Installer.Listener {
     static final String HOME = BuildConfig.HOME;
-    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3, SELF_UPDATE = 4;
+    private static final int PICK_FILES = 1, ALLOW_SOURCE = 2, PHONE_NUMBER = 3, SELF_UPDATE = 4, NOTIFICATIONS = 5;
 
     private static final String BLOCKER = "com.samsung.android.rampart";
 
@@ -123,6 +126,13 @@ public class MainActivity extends Activity implements Installer.Listener {
         web.setDownloadListener((url, agent, disposition, type, length) -> openOutside(Uri.parse(url)));
         Installer.listener = this;
         web.loadUrl(HOME);
+        UpdateJob.schedule(this);
+        // 알림 허용은 처음 한 번만 묻습니다. 나중에는 화면 아래의 '업데이트 알림 켜기'로 바꿀 수 있습니다.
+        SharedPreferences asked = getSharedPreferences("updates", MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 33 && !asked.getBoolean("asked", false)) {
+            asked.edit().putBoolean("asked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+        }
     }
 
     @Override
@@ -203,6 +213,7 @@ public class MainActivity extends Activity implements Installer.Listener {
 
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        if (request == NOTIFICATIONS) js("window.onSelfMarketResume && onSelfMarketResume()");
         if (request != PHONE_NUMBER || results.length == 0) return;
         if (AdminGate.allowed(this)) openAdmin();
         else tell("관리자 휴대폰인지 확인하려면 전화 권한이 필요해요.", true);
@@ -350,6 +361,17 @@ public class MainActivity extends Activity implements Installer.Listener {
         @JavascriptInterface
         public void openBlocker() {
             runOnUiThread(MainActivity.this::openBlockerSettings);
+        }
+
+        @JavascriptInterface
+        public boolean notificationsOn() {
+            return getSystemService(NotificationManager.class).areNotificationsEnabled();
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())));
         }
 
         @JavascriptInterface
